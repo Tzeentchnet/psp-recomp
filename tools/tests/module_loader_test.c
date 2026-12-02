@@ -676,15 +676,26 @@ static void test_native_module_policy(void) {
     CHECK(sr_module_unload(uid) == uid);
     CHECK(sr_lookup(TEST_BASE) == NULL);
 
+    /* A table for another base is skipped: the module loads interpreted. */
     policy.native_base = TEST_BASE + 0x100u;
     reset_runtime();
     sr_module_set_policy(&policy, 1);
-    CHECK(
-        sr_module_load_image(
-            fixture, sizeof(fixture), "test/testmod.prx") ==
-        SCE_KERNEL_ERROR_UNSUPPORTED_PRX_TYPE);
-    CHECK(!test_allocator.allocated);
+    uid = sr_module_load_image(fixture, sizeof(fixture), "test/testmod.prx");
+    CHECK(uid == 0x110u);
+    CHECK(s_modules[0].native_dispatch == NULL);
     CHECK(sr_lookup(TEST_BASE) == NULL);
+    CHECK(sr_module_unload(uid) == uid);
+
+    /* With one table per base, the table matching the load base is used. */
+    SrModulePolicyEntry policies[2] = {policy, policy};
+    policies[1].native_base = TEST_BASE;
+    reset_runtime();
+    sr_module_set_policy(policies, 2);
+    uid = sr_module_load_image(fixture, sizeof(fixture), "test/testmod.prx");
+    CHECK(uid == 0x110u);
+    CHECK(s_modules[0].native_dispatch == &native_table);
+    CHECK(sr_lookup(TEST_BASE) == native_module_entry);
+    CHECK(sr_module_unload(uid) == uid);
 }
 
 int main(void) {

@@ -152,6 +152,24 @@ static const SrModulePolicyEntry *module_policy(
     return NULL;
 }
 
+/* An overlay can load at different bases depending on what else is resident
+ * (MGA mission overlays load higher while the intermission overlay stays
+ * loaded), so one path/SHA-1 may have a native table per base. */
+static const SrModulePolicyEntry *module_policy_for_base(
+    const SrModulePolicyEntry *policy, uint32_t base) {
+    if (!policy || !policy->native_dispatch ||
+        policy->native_base == base)
+        return policy;
+    for (uint32_t i = 0; i < s_policy_count; i++) {
+        const SrModulePolicyEntry *entry = &s_policy[i];
+        if (entry->native_dispatch && entry->native_base == base &&
+            ascii_equal(entry->path, policy->path) &&
+            ascii_equal(entry->sha1, policy->sha1))
+            return entry;
+    }
+    return policy;
+}
+
 static uint16_t file_r16(const uint8_t *data, uint32_t offset) {
     uint16_t value;
     memcpy(&value, data + offset, sizeof(value));
@@ -676,17 +694,27 @@ uint32_t sr_module_load_image(
     module->hle_replaced =
         policy && policy->mode == SR_MODULE_HLE;
     snprintf(module->path, sizeof(module->path), "%s", path ? path : "");
+    policy = module_policy_for_base(policy, base);
     int native_disabled =
         policy && native_dispatch_disabled(policy->native_dispatch);
+    if (policy && policy->native_dispatch && !native_disabled &&
+        policy->native_base != base) {
+        /* Native code is only valid at the base it was generated for, but
+         * the module itself is fine: run it through the interpreter. */
+        fprintf(
+            stderr,
+            "module loader: no native table for %s at 0x%08x "
+            "(have 0x%08x); running interpreted\n",
+            module->name, base, policy->native_base);
+        native_disabled = 1;
+    }
     if (policy && policy->native_dispatch && !native_disabled) {
         uint32_t end = base + allocation_size;
-        if (base != policy->native_base ||
-            !policy->native_dispatch->count) {
+        if (!policy->native_dispatch->count) {
             fprintf(
                 stderr,
-                "module loader: native policy for %s expected base "
-                "0x%08x, got 0x%08x\n",
-                module->name, policy->native_base, base);
+                "module loader: native table %s for %s is empty\n",
+                policy->native_dispatch->name, module->name);
             sr_unregister_uid(module->uid);
             sr_ba_free(sr_kmem_user(), base);
             memset(module, 0, sizeof(*module));
