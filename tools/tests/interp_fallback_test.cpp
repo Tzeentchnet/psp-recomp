@@ -408,6 +408,26 @@ int main() {
         &state, bvt_function, return_pc, 8, 1, &stop));
     CHECK(state.r[2] == 2);
 
+    /* cache 0x1b, 0(s2): the word MGA2 stops on while loading an overlay. */
+    const uint32_t cache_function = 0x088102e0u;
+    MEM_W32(cache_function + 0, 0xbe5b0000u);
+    MEM_W32(cache_function + 4, 0x24020007u);
+    MEM_W32(cache_function + 8, 0x03e00008u);
+    MEM_W32(cache_function + 12, 0);
+    MEM_W32(output, 0x5a5a5a5au);
+    std::memset(&state, 0, sizeof(state));
+    state.r[18] = output;
+    state.r[27] = 0x1234u;
+    state.r[31] = return_pc;
+    CHECK(sr_interpret_fallback(
+        &state, cache_function, return_pc, 8, 1, &stop));
+    CHECK(stop.reason == SR_INTERP_RETURNED);
+    CHECK(stop.steps == 4);
+    CHECK(state.r[2] == 7);
+    CHECK(state.r[18] == output);
+    CHECK(state.r[27] == 0x1234u);
+    CHECK(MEM_R32(output) == 0x5a5a5a5au);
+
     const uint32_t unsupported = 0x08810300u;
     MEM_W32(unsupported, 0x4c00003fu);
     std::memset(&state, 0, sizeof(state));
