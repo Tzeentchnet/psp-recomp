@@ -29,6 +29,7 @@ struct ColorTarget {
     uint64_t cpu_hash;
     uint32_t serial;
     uint32_t rtv_index;
+    uint32_t partial_readbacks; /* since the GPU last drew into the target */
     bool occupied;
     bool pending_upload;
     bool gpu_newer;
@@ -576,9 +577,16 @@ static bool upload_depth(DepthTarget *depth) {
 
 static bool readback_color(ColorTarget *target);
 
+/* Each partial readback waits for the GPU. A guest loop that reads a whole framebuffer one
+ * word at a time would wait more than 100,000 times, so read everything back after this many. */
+static constexpr uint32_t MAX_PARTIAL_READBACKS = 64;
+
 static bool readback_color_rect(
     ColorTarget *target, uint32_t address, uint32_t bytes) {
     if (!target->gpu_newer) return true;
+    if (target->partial_readbacks >= MAX_PARTIAL_READBACKS)
+        return readback_color(target);
+    target->partial_readbacks++;
     address = SR_PHYS(address);
     uint32_t bpp = target_bytes_per_pixel(target);
     uint64_t key_bytes = ged3d12_framebuffer_key_bytes(&target->key);
@@ -1364,6 +1372,7 @@ bool ged3d12_framebuffer_mark_rendered(
         alias->pending_upload = true;
     }
     target->gpu_newer = true;
+    target->partial_readbacks = 0;
     target->pending_upload = false;
     feedback_snapshot_mark_dirty(target, binding);
     update_read_watch();
