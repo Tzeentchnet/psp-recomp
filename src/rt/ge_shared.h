@@ -185,7 +185,6 @@ typedef enum GeTnlPrimitive {
 
 typedef enum GeTnlDrawFlags {
     GE_TNL_DRAW_PREPROCESS = 1u << 0,
-    GE_TNL_DRAW_SPRITE_LINEAR_FILTER = 1u << 1,
 } GeTnlDrawFlags;
 
 /* CPU-decoded model vertex. Morphing and skinning are applied before this ABI;

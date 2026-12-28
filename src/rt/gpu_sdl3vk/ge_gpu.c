@@ -2953,10 +2953,7 @@ static int hook_transform_draw(const GeTnlDraw *draw) {
         batch.pc.tnl[0] = state_index;
         batch.pc.tnl[1] = 0;
         batch.pc.tnl[2] = index_first;
-        batch.pc.tnl[3] =
-            (draw->flags &
-             GE_TNL_DRAW_SPRITE_LINEAR_FILTER) != 0
-                ? 0x80000000u : 0u;
+        batch.pc.tnl[3] = 0;
         batch.first = 0;
         batch.count = draw->index_count * 3u;
     } else {
@@ -3038,10 +3035,6 @@ static int hook_through_sprite_compact(
 
     batch.key.tnl = 4u;
     memset(batch.pc.tnl, 0, sizeof(batch.pc.tnl));
-    if ((s_ge->tex_filter & 1u) != 0u ||
-        ((s_ge->tex_filter >> 8u) & 1u) != 0u) {
-        batch.pc.tnl[3] = 0x80000000u;
-    }
     append(&batch, vertex_base * 3u, 6u);
     s_cnt_spr++;
     return 1;
@@ -3094,25 +3087,17 @@ static int hook_sprite_impl(
         u1 = p1->u / (p1->rw != 0.0f ? p1->rw : 1.0f);
         v1 = p1->v / (p1->rw != 0.0f ? p1->rw : 1.0f);
     }
-    float uw = (u1 - u0) / (xb - xa), vw = (v1 - v0) / (yb - ya);
-    int linear =
-        (s_ge->tex_filter & 1u) != 0 ||
-        ((s_ge->tex_filter >> 8) & 1u) != 0;
-    float ua = linear ? u0 : u0 - 0.5f * uw;
-    float ub = linear ? u1 : u1 - 0.5f * uw;
-    float va = linear ? v0 : v0 - 0.5f * vw;
-    float vb = linear ? v1 : v1 - 0.5f * vw;
 
     float z = p1->z, fog = p1->fog;
     int r = p1->r, g = p1->g, bb_ = p1->b, a = p1->a;
 
     uint32_t first = s_nverts;
-    put_vert(xa, ya, z, 1.0f, ua, va, fog, r, g, bb_, a);
-    put_vert(xb, ya, z, 1.0f, ub, va, fog, r, g, bb_, a);
-    put_vert(xa, yb, z, 1.0f, ua, vb, fog, r, g, bb_, a);
-    put_vert(xb, ya, z, 1.0f, ub, va, fog, r, g, bb_, a);
-    put_vert(xb, yb, z, 1.0f, ub, vb, fog, r, g, bb_, a);
-    put_vert(xa, yb, z, 1.0f, ua, vb, fog, r, g, bb_, a);
+    put_vert(xa, ya, z, 1.0f, u0, v0, fog, r, g, bb_, a);
+    put_vert(xb, ya, z, 1.0f, u1, v0, fog, r, g, bb_, a);
+    put_vert(xa, yb, z, 1.0f, u0, v1, fog, r, g, bb_, a);
+    put_vert(xb, ya, z, 1.0f, u1, v0, fog, r, g, bb_, a);
+    put_vert(xb, yb, z, 1.0f, u1, v1, fog, r, g, bb_, a);
+    put_vert(xa, yb, z, 1.0f, u0, v1, fog, r, g, bb_, a);
     append(&b, first, 6);
     s_cnt_spr++;
     return 1;

@@ -1221,7 +1221,7 @@ static inline int ge_tnl_reference_expand_point(
 
 static inline int ge_tnl_reference_expand_sprite(
     const GeTnlState *state, const GeTnlVertex controls[2],
-    int linear_filter, GeTnlScreenVertex output[6]) {
+    GeTnlScreenVertex output[6]) {
     if (!state || !controls || !output) return 0;
     GeTnlClipVertex clip[2];
     GeTnlScreenVertex projected[2];
@@ -1252,12 +1252,6 @@ static inline int ge_tnl_reference_expand_sprite(
         projected[1].texcoord[0] / projected[1].position[3];
     float v1 =
         projected[1].texcoord[1] / projected[1].position[3];
-    float texel_width = (u1 - u0) / (xb - xa);
-    float texel_height = (v1 - v0) / (yb - ya);
-    float ua = linear_filter ? u0 : u0 - 0.5f * texel_width;
-    float ub = linear_filter ? u1 : u1 - 0.5f * texel_width;
-    float va = linear_filter ? v0 : v0 - 0.5f * texel_height;
-    float vb = linear_filter ? v1 : v1 - 0.5f * texel_height;
     static const uint8_t corners[6][2] = {
         {0, 0}, {1, 0}, {0, 1},
         {1, 0}, {1, 1}, {0, 1},
@@ -1267,15 +1261,14 @@ static inline int ge_tnl_reference_expand_sprite(
         output[i].position[0] = corners[i][0] ? xb : xa;
         output[i].position[1] = corners[i][1] ? yb : ya;
         output[i].position[3] = 1.0f;
-        output[i].texcoord[0] = corners[i][0] ? ub : ua;
-        output[i].texcoord[1] = corners[i][1] ? vb : va;
+        output[i].texcoord[0] = corners[i][0] ? u1 : u0;
+        output[i].texcoord[1] = corners[i][1] ? v1 : v0;
     }
     return 1;
 }
 
 static inline int ge_tnl_reference_expand_through_sprite(
-    const GeTnlVertex controls[2], int linear_filter,
-    GeTnlScreenVertex output[6]) {
+    const GeTnlVertex controls[2], GeTnlScreenVertex output[6]) {
     if (!controls || !output) return 0;
     float xa = floorf(fminf(
         controls[0].position[0], controls[1].position[0]));
@@ -1287,24 +1280,6 @@ static inline int ge_tnl_reference_expand_through_sprite(
         controls[0].position[1], controls[1].position[1]));
     if (xb <= xa || yb <= ya) return 0;
 
-    float texel_width =
-        (controls[1].texcoord[0] - controls[0].texcoord[0]) /
-        (xb - xa);
-    float texel_height =
-        (controls[1].texcoord[1] - controls[0].texcoord[1]) /
-        (yb - ya);
-    float ua = linear_filter
-        ? controls[0].texcoord[0]
-        : controls[0].texcoord[0] - 0.5f * texel_width;
-    float ub = linear_filter
-        ? controls[1].texcoord[0]
-        : controls[1].texcoord[0] - 0.5f * texel_width;
-    float va = linear_filter
-        ? controls[0].texcoord[1]
-        : controls[0].texcoord[1] - 0.5f * texel_height;
-    float vb = linear_filter
-        ? controls[1].texcoord[1]
-        : controls[1].texcoord[1] - 0.5f * texel_height;
     uint32_t color =
         (uint32_t)controls[1].color[0] |
         ((uint32_t)controls[1].color[1] << 8u) |
@@ -1319,8 +1294,8 @@ static inline int ge_tnl_reference_expand_through_sprite(
         output[i].position[1] = corners[i][1] ? yb : ya;
         output[i].position[2] = controls[1].position[2];
         output[i].position[3] = 1.0f;
-        output[i].texcoord[0] = corners[i][0] ? ub : ua;
-        output[i].texcoord[1] = corners[i][1] ? vb : va;
+        output[i].texcoord[0] = controls[corners[i][0]].texcoord[0];
+        output[i].texcoord[1] = controls[corners[i][1]].texcoord[1];
         output[i].fog = 1.0f;
         output[i].color = color;
     }

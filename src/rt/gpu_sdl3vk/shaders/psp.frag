@@ -364,8 +364,6 @@ ivec4 shade_source(out int source_depth, out int flags) {
         if ((flags & FLAG_TEXTURE) != 0) {
             float rw = max(abs(v_rw), 1e-20);
             vec2 uv = v_uv / rw;
-            if ((flags & FLAG_NEAREST) != 0)
-                uv += vec2(0.5);
             vec2 shifted_uv = uv + vec2(texture_offset_psp());
             bool nearest = (flags & FLAG_NEAREST) != 0;
             bool quantized = (flags & FLAG_PSP_SAMPLER) != 0;
