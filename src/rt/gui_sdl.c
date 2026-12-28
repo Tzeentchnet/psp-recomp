@@ -4,6 +4,7 @@
 #include "ge_shared.h"
 #include "graphics_config.h"
 #include "input_config.h"
+#include "log_file.h"
 #include "gpu_sdl3vk/ge_gpu.h"
 #include "gpu_sdl3vk/sdl3vk.h"
 #include "platform.h"
@@ -372,6 +373,7 @@ void gui_present(uint32_t address, int format, uint32_t stride) {
     if (shown < -1) {
         fprintf(stderr, "gui_present: Vulkan backend failed\n");
         gui_shutdown();
+        sr_log_flush();
         _Exit(2);
     }
     if (shown == -1) {
@@ -380,6 +382,7 @@ void gui_present(uint32_t address, int format, uint32_t stride) {
         if (shown < 0) {
             fprintf(stderr, "gui_present: Vulkan presenter failed\n");
             gui_shutdown();
+            sr_log_flush();
             _Exit(2);
         }
     }

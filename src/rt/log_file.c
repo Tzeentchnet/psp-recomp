@@ -12,6 +12,7 @@
 #include "platform.h"
 #include "settings_path.h"
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,6 +99,12 @@ static DWORD WINAPI log_pump(LPVOID unused) {
     return 0;
 }
 
+/* abort() ends the process without running atexit handlers. */
+static void flush_on_abort(int signal_number) {
+    (void)signal_number;
+    sr_log_flush();
+}
+
 int sr_log_start(const char *path) {
     HANDLE write_end = NULL;
     HANDLE thread;
@@ -144,6 +151,7 @@ int sr_log_start(const char *path) {
     }
     CloseHandle(thread);
     atexit(sr_log_flush);
+    signal(SIGABRT, flush_on_abort);
     log_header(path, GetCommandLineA());
     return 1;
 

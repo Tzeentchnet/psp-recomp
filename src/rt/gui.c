@@ -8,6 +8,7 @@
 #include "graphics_settings.h"
 #include "input_config.h"
 #include "input_settings.h"
+#include "log_file.h"
 #include "fps_counter.h"
 #include "window_mode.h"
 #ifdef SR_SDL3VK
@@ -702,6 +703,7 @@ void gui_present(uint32_t fbaddr, int fmt, uint32_t stride) {
             if (s_ge_backend->shutdown) s_ge_backend->shutdown();
             ge_set_backend(NULL);
             s_ge_backend = NULL;
+            sr_log_flush();
             _Exit(2);
         }
         if (shown == 0) {
@@ -729,6 +731,7 @@ void gui_present(uint32_t fbaddr, int fmt, uint32_t stride) {
             ge_set_backend(NULL);
             s_ge_backend = NULL;
             sdl3vk_shutdown();
+            sr_log_flush();
             _Exit(2);
         }
         if (shown == -1) {
@@ -740,6 +743,7 @@ void gui_present(uint32_t fbaddr, int fmt, uint32_t stride) {
                 ge_set_backend(NULL);
                 s_ge_backend = NULL;
                 sdl3vk_shutdown();
+                sr_log_flush();
                 _Exit(2);
             }
         }
