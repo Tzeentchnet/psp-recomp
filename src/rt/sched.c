@@ -66,6 +66,8 @@ typedef struct {
     int      delete_on_exit;     /* the module start thread: deleted when its entry returns */
     int      cb_wait;            /* in a ...CB wait: notified callbacks run on this thread */
     int      cb_woken;           /* readied only to run callbacks; the wait resumes afterwards */
+    int      released;           /* wait ended by sceKernelReleaseWaitThread, not by its object */
+    int      release_carried;    /* see sched_carry_release */
     SrHleThreadFn hle_entry;      /* host HLE helper body, instead of a recompiled guest entry */
     uint32_t hle_arg;
     SrPerfCategory perf_category;
@@ -480,6 +482,7 @@ static void start_reset(TCB *t, uint32_t arglen, uint32_t argp) {
     c->r[30] = sp;
     c->r[31] = sp;
     t->exit_status = (int32_t)0x800201a4u;   /* NOT_DORMANT until the thread exits */
+    t->released = t->release_carried = 0;
 }
 
 /* A free thread slot: a deleted one whose fiber is gone, or a new one. */
@@ -716,12 +719,13 @@ void sched_delay_current(uint32_t usec) {
     /* Real microseconds of virtual time; any positive delay yields at least once. */
     vtime_refresh();
     uint64_t deadline = s_vtime_us + (usec ? usec : 1);
+    t->released = t->release_carried = 0;
     do {
         memcpy(&t->saved, s_cpu, sizeof(CpuState));
         t->state = TH_WAIT_DELAY;
         t->wake = deadline;
         switch_to_scheduler();
-    } while (cb_wake_handled(t) && (vtime_refresh(), s_vtime_us < deadline));
+    } while (cb_wake_handled(t) && !t->released && (vtime_refresh(), s_vtime_us < deadline));
 }
 
 /* Callbacks during a ...CB wait. A thread waiting with callbacks enabled runs its notified
@@ -757,6 +761,7 @@ static int cb_wake_handled(TCB *t) {
 void sched_block_on(uint32_t obj) {
     if (s_cur < 0) return;
     TCB *t = &s_tcb[s_cur];
+    t->released = t->release_carried = 0;
     if (t->cb_wait && sr_cb_run_pending(s_cpu, t->uid)) return;
     memcpy(&t->saved, s_cpu, sizeof(CpuState));
     t->state = TH_WAIT_OBJ;
@@ -773,6 +778,7 @@ int sched_block_on_timeout(uint32_t obj, uint32_t usec) {
     TCB *t = &s_tcb[s_cur];
     vtime_refresh();
     uint64_t deadline = s_vtime_us + (usec ? usec : 1);
+    t->released = t->release_carried = 0;
     if (t->cb_wait && sr_cb_run_pending(s_cpu, t->uid)) return 0;
     memcpy(&t->saved, s_cpu, sizeof(CpuState));
     t->state = TH_WAIT_OBJ;
@@ -801,6 +807,7 @@ int sched_wake(uint32_t obj) {
 void sched_thread_sleep(void) {
     if (s_cur < 0) return;
     TCB *t = &s_tcb[s_cur];
+    t->released = t->release_carried = 0;
     for (;;) {
         if (t->wakeups > 0) { t->wakeups--; return; }   /* pending wakeup: don't block */
         t->sleeping = 1;
@@ -809,7 +816,7 @@ void sched_thread_sleep(void) {
         t->wait_obj = t->uid;   /* sleep marker: woken only by sched_thread_wakeup(uid) */
         t->wake = (uint64_t)-1;
         switch_to_scheduler();
-        if (!cb_wake_handled(t)) return;
+        if (!cb_wake_handled(t) || t->released) return;
     }
 }
 
@@ -826,6 +833,42 @@ void sched_thread_wakeup(uint32_t uid) {
         }
         return;
     }
+}
+
+/* sceKernelReleaseWaitThread(uid): end another thread's wait. The thread's wait call returns
+ * RELEASE_WAIT (see sched_take_released) and what it waited for stays unsignalled. */
+uint32_t sched_release_wait(uint32_t uid) {
+    if (!uid || uid == sched_current_uid()) return 0x80020197u;   /* ILLEGAL_THID */
+    TCB *t = tcb_by_uid(uid);
+    if (!t) return 0x80020198u;                                   /* UNKNOWN_THID */
+    int waiting = t->state == TH_WAIT_OBJ || t->state == TH_WAIT_DELAY;
+    if (!waiting && !t->cb_woken) return 0x800201a6u;             /* NOT_WAIT */
+    t->released = 1;
+    t->sleeping = 0;
+    t->state = TH_READY;
+    return 0;
+}
+
+/* 1 if the current thread's last wait was ended by sceKernelReleaseWaitThread; clears it. */
+int sched_take_released(void) {
+    if (s_cur < 0 || !s_tcb[s_cur].released) return 0;
+    s_tcb[s_cur].released = 0;
+    return 1;
+}
+
+/* A release that ended a delay also ends the thread's next untimed semaphore wait, if no other
+ * wait comes first. MGA2's movie audio thread checks its stop flag, sleeps one frame when no
+ * audio is ready, then waits on a semaphore. A stop that lands in the sleep would leave it
+ * waiting forever, because its producer has ended. The runtime queues more audio than a PSP
+ * does, so here the thread is often in that sleep. */
+void sched_carry_release(void) {
+    if (s_cur >= 0) s_tcb[s_cur].release_carried = 1;
+}
+
+int sched_take_carried_release(void) {
+    if (s_cur < 0 || !s_tcb[s_cur].release_carried) return 0;
+    s_tcb[s_cur].release_carried = 0;
+    return 1;
 }
 
 /* sceKernelCancelWakeupThread(uid): returns the number of pending wakeups and clears them.

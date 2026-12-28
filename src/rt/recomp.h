@@ -389,6 +389,10 @@ void     sr_cb_register(void);                      /* callback and scePower cal
 int      sr_cb_valid(uint32_t uid);
 int      sr_cb_notify(uint32_t uid, uint32_t arg);  /* 1 if uid is a callback */
 int      sr_cb_run_pending(CpuState *s, uint32_t thread_uid);
+uint32_t sched_release_wait(uint32_t uid);          /* sceKernelReleaseWaitThread */
+int      sched_take_released(void);                 /* current thread's last wait was released */
+void     sched_carry_release(void);                 /* a released delay also ends the next wait */
+int      sched_take_carried_release(void);
 void     sched_thread_sleep(void);                  /* sceKernelSleepThread[CB] (wakeup-count) */
 void     sched_thread_wakeup(uint32_t uid);         /* sceKernelWakeupThread (banks if not asleep) */
 void     sched_set_priority(uint32_t uid, int priority);   /* sceKernelChangeThreadPriority */

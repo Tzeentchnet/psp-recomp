@@ -256,11 +256,14 @@ static uint32_t h_StartThread(CpuState *s) {
 static uint32_t h_ExitThread(CpuState *s) { sched_exit_current((int32_t)A0); return 0; }
 static uint32_t h_ExitDeleteThread(CpuState *s) { sched_exit_delete_current((int32_t)A0); return 0; }
 static uint32_t h_DeleteThread(CpuState *s) { return (uint32_t)sched_delete_thread(A0); }
+#define ERR_RELEASE_WAIT 0x800201aau   /* the wait was ended by sceKernelReleaseWaitThread */
 static uint32_t h_DelayThread(CpuState *s) {
     sr_boot_uid_delay_checkpoint();
     sched_delay_current(A0);
     s_skip_deadbeef = 1;
-    return 0;
+    if (!sched_take_released()) return 0;
+    sched_carry_release();
+    return ERR_RELEASE_WAIT;
 }
 static uint32_t h_ChangeThreadPriority(CpuState *s) { sched_set_priority(A0, (int)A1); return 0; }
 static uint32_t h_TerminateDeleteThread(CpuState *s) {
@@ -272,10 +275,15 @@ static uint32_t h_GetThreadIdSched(CpuState *s) { (void)s; return sched_current_
 static uint32_t h_GetThreadPriority(CpuState *s) { (void)s; return (uint32_t)sched_current_priority(); }
 static uint32_t h_SleepThread(CpuState *s) { (void)s;
     if (getenv("SR_WAKELOG")) { static int n=0; if (n++<8) fprintf(stderr, "SLEEP uid=0x%x\n", sched_current_uid()); }
-    sched_thread_sleep(); return 0; }
+    sched_thread_sleep(); return sched_take_released() ? ERR_RELEASE_WAIT : 0; }
 static uint32_t h_WakeupThread(CpuState *s) {
     if (getenv("SR_WAKELOG")) { static int n=0; if (n++<8) fprintf(stderr, "WAKEUP target=0x%x (from 0x%x)\n", A0, sched_current_uid()); }
     sched_thread_wakeup(A0); sched_preempt(); return 0; }
+static uint32_t h_ReleaseWaitThread(CpuState *s) {
+    uint32_t rc = sched_release_wait(A0);
+    if (!rc) sched_preempt();
+    return rc;
+}
 static uint32_t h_CancelWakeupThread(CpuState *s) {
     int old = sched_thread_cancel_wakeup(A0);
     if (getenv("SR_WAKELOG")) { static int n=0; if (n++<8) fprintf(stderr, "CANCEL_WAKE target=0x%x old=%d (from 0x%x)\n", A0, old, sched_current_uid()); }
@@ -283,7 +291,10 @@ static uint32_t h_CancelWakeupThread(CpuState *s) {
 }
 static uint32_t h_WaitThreadEnd(CpuState *s) {
     uint32_t uid = A0;
-    while (!sched_is_dormant(uid)) sched_block_on(uid);
+    while (!sched_is_dormant(uid)) {
+        sched_block_on(uid);
+        if (sched_take_released()) return ERR_RELEASE_WAIT;
+    }
     return 0;
 }
 static uint32_t h_ReferThreadRunStatus(CpuState *s) {
@@ -4998,12 +5009,12 @@ static uint32_t h_WaitSema(CpuState *s) {
     Sync *m = sync_find(uid); if (!m) return 0x80020000;
     if (getenv("SR_SEMALOG")) fprintf(stderr, "WaitSema uid=0x%x need=%d count=%d timeout_ptr=0x%x\n", uid, need, m ? m->count : -999, toptr);
     while (m->count < need) {
-        if (toptr) {
-            uint32_t usec = MEM_R32(toptr);
-            if (sched_block_on_timeout(uid, usec)) return 0x800201A8;  /* WAIT_TIMEOUT */
-        } else {
-            sched_block_on(uid);
-        }
+        int timed_out = 0;
+        if (toptr) timed_out = sched_block_on_timeout(uid, MEM_R32(toptr));
+        else if (sched_take_carried_release()) return ERR_RELEASE_WAIT;
+        else sched_block_on(uid);
+        if (sched_take_released()) return ERR_RELEASE_WAIT;
+        if (timed_out) return 0x800201A8;  /* WAIT_TIMEOUT */
         m = sync_find(uid); if (!m) return 0x80020000;
     }
     m->count -= need;
@@ -5067,12 +5078,11 @@ static uint32_t h_WaitEventFlag(CpuState *s) {
             "WaitEventFlag uid=0x%x bits=0x%x mode=0x%x pattern=0x%x timeout=0x%x\n",
             uid, bits, mode, m->pattern, toptr);
     while (!evf_match(m, bits, mode)) {
-        if (toptr) {
-            uint32_t usec = MEM_R32(toptr);
-            if (sched_block_on_timeout(uid, usec)) { if (outp) MEM_W32(outp, m->pattern); return 0x800201A8; }
-        } else {
-            sched_block_on(uid);
-        }
+        int timed_out = 0;
+        if (toptr) timed_out = sched_block_on_timeout(uid, MEM_R32(toptr));
+        else sched_block_on(uid);
+        if (sched_take_released()) return ERR_RELEASE_WAIT;
+        if (timed_out) { if (outp) MEM_W32(outp, m->pattern); return 0x800201A8; }
         m = sync_find(uid); if (!m) return 0x80020000;
     }
     if (outp) MEM_W32(outp, m->pattern);
@@ -5125,6 +5135,7 @@ void sr_hle_init(void) {
     sr_hle_register(0x94aa61ee, "sceKernelGetThreadCurrentPriority", h_GetThreadPriority);
     sr_hle_register(0x9ace131e, "sceKernelSleepThread", h_SleepThread);
     sr_hle_register(0xd59ead2f, "sceKernelWakeupThread", h_WakeupThread);
+    sr_hle_register(0x2c34e053, "sceKernelReleaseWaitThread", h_ReleaseWaitThread);
     sr_hle_register(0xfccfad26, "sceKernelCancelWakeupThread", h_CancelWakeupThread);
     sr_hle_register(0x278c0df5, "sceKernelWaitThreadEnd", h_WaitThreadEnd);
     sr_hle_register(0x840e8133, "sceKernelWaitThreadEndCB", h_WaitThreadEndCB);

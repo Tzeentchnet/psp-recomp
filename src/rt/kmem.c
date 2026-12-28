@@ -355,6 +355,7 @@ uint32_t sr_hle_stack_top(int which) {
 #define ERR_UNKNOWN_FPLID          0x8002019du
 #define ERR_WAIT_TIMEOUT           0x800201a8u
 #define ERR_WAIT_CANCEL            0x800201a9u
+#define ERR_RELEASE_WAIT           0x800201aau
 #define ERR_WAIT_DELETE            0x800201b5u
 #define ERR_ILLEGAL_MEMBLOCK       0x800201b6u
 #define ERR_ILLEGAL_MEMSIZE        0x800201b7u
@@ -563,6 +564,7 @@ static uint32_t fpl_allocate(CpuState *s, uint32_t uid, uint32_t out, uint32_t t
         f = fpl_find(uid);
         if (!f) return ERR_WAIT_DELETE;
         f->num_waiting--;
+        if (sched_take_released()) return ERR_RELEASE_WAIT;
         if (f->cancel_gen != gen) return ERR_WAIT_CANCEL;
         if (timed_out) { MEM_W32(toptr, 0); return ERR_WAIT_TIMEOUT; }
     }
