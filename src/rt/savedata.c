@@ -21,6 +21,9 @@
 #include "platform.h"
 #include "savedata_crypto.h"
 #include "settings_path.h"
+#if SR_ENABLE_KZL_TWIN_STICK
+#include "kzl_twinstick.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -425,6 +428,9 @@ static uint32_t do_save(
             encrypted = (uint8_t *)calloc(1, capacity);
             if (!encrypted) return ERR_SAVE_PARAM;
             memcpy(encrypted, file_data, dataSize);
+#if SR_ENABLE_KZL_TWIN_STICK
+            sr_kzl_twinstick_clean_save(encrypted, dataSize);
+#endif
             if (sr_savedata_encrypt(
                     crypto_mode, encrypted, &file_size, capacity,
                     file_hash, key) != 0) {

@@ -3063,8 +3063,10 @@ static uint32_t h_CtrlButtons(void) {
 /* Latch one controller sample per frame into the ring (called from sr_vblank_tick). */
 void sr_ctrl_sample(void) {
     uint8_t lx = 128, ly = 128;
+#if SR_ENABLE_KZL_TWIN_STICK
     sr_kzl_twinstick_update(
         sr_input_twin_stick_enabled() && gui_on() && gui_pad_present());
+#endif
     if (gui_on()) gui_analog(&lx, &ly);
     {
         static int initialized;

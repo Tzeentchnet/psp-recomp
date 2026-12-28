@@ -310,8 +310,11 @@ directions with hysteresis. The aim stick is carried through a native side
 channel and replaces the base on-foot facing vector before the game's original
 target and auto-aim correction. The runtime temporarily overlays the hidden
 D-pad movement profile without marking it dirty and restores the original
-mappings when the controller disconnects. This experiment has not yet passed
-the full gameplay validation matrix, so back up saves before testing it.
+mappings when the controller disconnects. The game packs its whole profile
+into a save, so the runtime puts the original mappings back in the copy it
+writes, and repairs a loaded profile that an earlier version saved with the
+overlay in it. This experiment has not yet passed the full gameplay validation
+matrix.
 
 Shared builds default `SR_ENABLE_KZL_TWIN_STICK` to `0`. That build keeps
 standard PSP button and analog input, omits twin-stick/reversal controls from
