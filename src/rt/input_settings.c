@@ -253,11 +253,15 @@ static INT_PTR CALLBACK input_dialog_proc(
         int command = LOWORD(wparam);
 #if SR_ENABLE_KZL_TWIN_STICK
         if (command == IDC_TWIN_STICK &&
-            HIWORD(wparam) == BN_CLICKED &&
-            IsDlgButtonChecked(dialog, IDC_TWIN_STICK) ==
+            HIWORD(wparam) == BN_CLICKED) {
+            if (IsDlgButtonChecked(dialog, IDC_TWIN_STICK) ==
                 BST_CHECKED) {
-            sr_input_config_apply_twin_stick_defaults(
-                &context->config);
+                sr_input_config_apply_twin_stick_defaults(
+                    &context->config);
+            } else {
+                sr_input_config_remove_twin_stick_defaults(
+                    &context->config);
+            }
             CheckDlgButton(
                 dialog,
                 IDC_AIM_INVERT_X,

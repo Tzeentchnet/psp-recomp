@@ -118,8 +118,12 @@ typedef struct SrInputConfig {
 
 typedef int (*SrInputDownFn)(void *context, int value);
 
+/* The standard PSP controls, with twin-stick off. */
 void sr_input_config_defaults(SrInputConfig *config);
+/* What a player without an input.ini gets: twin-stick where the title has it. */
+void sr_input_config_first_run_defaults(SrInputConfig *config);
 void sr_input_config_apply_twin_stick_defaults(SrInputConfig *config);
+void sr_input_config_remove_twin_stick_defaults(SrInputConfig *config);
 int sr_input_config_parse(
     SrInputConfig *config, const char *text, char *error, size_t error_size);
 uint32_t sr_input_config_buttons(

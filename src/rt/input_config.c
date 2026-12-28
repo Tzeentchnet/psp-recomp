@@ -16,6 +16,13 @@
 #define SR_ENABLE_KZL_TWIN_STICK 0
 #endif
 
+/* v5 turned twin-stick on by default. Titles without it still write v4. */
+#if SR_ENABLE_KZL_TWIN_STICK
+#define INPUT_CONFIG_VERSION 5
+#else
+#define INPUT_CONFIG_VERSION 4
+#endif
+
 static const char *const s_action_names[SR_INPUT_ACTIONS] = {
     "select", "start", "up", "right", "down", "left",
     "l", "r", "triangle", "circle", "cross", "square",
@@ -226,6 +233,27 @@ void sr_input_config_apply_twin_stick_defaults(SrInputConfig *config) {
     config->aim_curve = 1.0;
     config->aim_invert_x = 0;
     config->aim_invert_y = 1;
+}
+
+/* Undo the preset: the buttons it moved and the aim directions return to the standard ones. */
+void sr_input_config_remove_twin_stick_defaults(SrInputConfig *config) {
+    SrInputConfig standard;
+    if (!config) return;
+    sr_input_config_defaults(&standard);
+    config->gamepad[SR_INPUT_L] = standard.gamepad[SR_INPUT_L];
+    config->gamepad[SR_INPUT_R] = standard.gamepad[SR_INPUT_R];
+    config->gamepad[SR_INPUT_SQUARE] = standard.gamepad[SR_INPUT_SQUARE];
+    config->twin_stick_enabled = standard.twin_stick_enabled;
+    config->aim_invert_x = standard.aim_invert_x;
+    config->aim_invert_y = standard.aim_invert_y;
+}
+
+/* Files are parsed on top of sr_input_config_defaults() instead, so one that does not mention
+ * twin-stick leaves it off and keeps the standard bindings. */
+void sr_input_config_first_run_defaults(SrInputConfig *config) {
+    sr_input_config_defaults(config);
+    if (SR_ENABLE_KZL_TWIN_STICK)
+        sr_input_config_apply_twin_stick_defaults(config);
 }
 
 static void legacy_defaults(SrInputConfig *config) {
@@ -832,7 +860,10 @@ static int write_binding(
 }
 
 static int write_config(FILE *file, const SrInputConfig *config) {
-    if (fprintf(file, "# KZL input config v4\n") <= 0) return 0;
+    if (fprintf(
+            file, "# KZL input config v%d\n", INPUT_CONFIG_VERSION) <= 0) {
+        return 0;
+    }
     for (int i = 0; i < SR_INPUT_ACTIONS; i++) {
         if (!write_binding(
                 file,
@@ -894,7 +925,7 @@ static int write_config(FILE *file, const SrInputConfig *config) {
 #if SR_ENABLE_KZL_TWIN_STICK
     return fprintf(
                file,
-               "# Experimental gamepad-only twin-stick controls (default off)\n"
+               "# Experimental gamepad-only twin-stick controls (default on)\n"
                "twin_stick.enabled = %s\n"
                "movement.deadzone = %.6g\n"
                "movement.curve = %.6g\n"
@@ -921,7 +952,7 @@ static int write_default_config(const char *path) {
     FILE *file = fopen(path, "wb");
     int ok;
     if (!file) return 0;
-    sr_input_config_defaults(&defaults);
+    sr_input_config_first_run_defaults(&defaults);
     ok = write_config(file, &defaults);
     if (fclose(file) != 0) ok = 0;
     return ok;
@@ -1043,9 +1074,12 @@ static int start_with_default_controls(void) {
 int sr_input_init(void) {
     char error[512];
     if (s_initialized) return 1;
-    sr_input_config_defaults(&s_config);
+    sr_input_config_first_run_defaults(&s_config);
     const char *override = getenv("SR_INPUT_CONFIG");
     if (override && strcmp(override, "0") == 0) {
+        /* Automation uses this. Twin-stick follows whether a controller is connected, so
+         * leave it off to keep scripted routes the same on every machine. */
+        sr_input_config_defaults(&s_config);
         s_config_path[0] = 0;
         s_initialized = 1;
         fprintf(stderr, "input: defaults (config disabled by SR_INPUT_CONFIG=0)\n");
@@ -1092,6 +1126,7 @@ int sr_input_init(void) {
     int legacy_version = strstr(text, "# KZL input config v1") != NULL;
     int previous_version = strstr(text, "# KZL input config v2") != NULL;
     int version_three = strstr(text, "# KZL input config v3") != NULL;
+    int version_four = strstr(text, "# KZL input config v4") != NULL;
     int ok = sr_input_config_parse(&parsed, text, error, sizeof(error));
     free(text);
     if (!ok) {
@@ -1100,9 +1135,10 @@ int sr_input_init(void) {
     }
     if (!required &&
         ((legacy_version && is_legacy_default_config(&parsed)) ||
-         ((previous_version || version_three) &&
+         ((previous_version || version_three ||
+           (version_four && INPUT_CONFIG_VERSION > 4)) &&
           is_default_config(&parsed)))) {
-        sr_input_config_defaults(&parsed);
+        sr_input_config_first_run_defaults(&parsed);
         if (!write_default_config(s_config_path)) {
             fprintf(
                 stderr,
@@ -1110,8 +1146,8 @@ int sr_input_init(void) {
                 s_config_path);
         } else {
             fprintf(
-                stderr, "input: migrated default config to v4 %s\n",
-                s_config_path);
+                stderr, "input: migrated default config to v%d %s\n",
+                INPUT_CONFIG_VERSION, s_config_path);
         }
     }
     apply_build_features(&parsed);

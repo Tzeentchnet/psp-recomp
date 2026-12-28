@@ -280,9 +280,10 @@ static const char *const s_action_labels[SR_INPUT_ACTIONS] = {
 - (void)twinStickChanged:(id)sender {
     (void)sender;
 #if SR_ENABLE_KZL_TWIN_STICK
-    if (_twinStick.state != NSControlStateValueOn)
-        return;
-    sr_input_config_apply_twin_stick_defaults(&_config);
+    if (_twinStick.state == NSControlStateValueOn)
+        sr_input_config_apply_twin_stick_defaults(&_config);
+    else
+        sr_input_config_remove_twin_stick_defaults(&_config);
     _invertX.state =
         _config.aim_invert_x ? NSControlStateValueOn
                              : NSControlStateValueOff;
@@ -291,8 +292,14 @@ static const char *const s_action_labels[SR_INPUT_ACTIONS] = {
                              : NSControlStateValueOff;
     for (NSTextField *field in _bindings) {
         char binding[128] = "none";
+        int action = (int)field.tag;
+        /* The scheme moves only these; keep unsaved edits to the others. */
+        if (action != SR_INPUT_L && action != SR_INPUT_R &&
+            action != SR_INPUT_SQUARE) {
+            continue;
+        }
         sr_input_config_format_gamepad_binding(
-            &_config, (int)field.tag, binding, sizeof(binding));
+            &_config, action, binding, sizeof(binding));
         field.stringValue = sr_settings_string(binding);
     }
 #endif

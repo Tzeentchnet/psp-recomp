@@ -129,7 +129,7 @@ The generic lesson is documented as
 The generic runtime exposes ordinary PSP buttons, analog input, portable
 configuration, native remapping, and hot reload.
 
-Killzone additionally has an opt-in experimental twin-stick extension:
+Killzone additionally has an experimental twin-stick extension, on by default:
 
 - The movement stick synthesizes the title's D-pad movement profile.
 - The aim stick uses a native side channel into the on-foot facing path.
