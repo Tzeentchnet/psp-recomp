@@ -2053,7 +2053,7 @@ int main(void) {
             VK_SHADER_STAGE_FRAGMENT_BIT,
         0, sizeof(push), &push);
     vkCmdDraw(command, 6, 1, 9, 0);
-    push.tnl[3] = 0x8000000fu;
+    push.tnl[3] = 15u;
     vkCmdPushConstants(
         command, pipeline_layout,
         VK_SHADER_STAGE_VERTEX_BIT |
@@ -2070,12 +2070,6 @@ int main(void) {
             VK_SHADER_STAGE_FRAGMENT_BIT,
         0, sizeof(push), &push);
     vkCmdDraw(command, 6, 1, 24, 0);
-    push.tnl[3] = 0x80000000u;
-    vkCmdPushConstants(
-        command, pipeline_layout,
-        VK_SHADER_STAGE_VERTEX_BIT |
-            VK_SHADER_STAGE_FRAGMENT_BIT,
-        0, sizeof(push), &push);
     vkCmdDraw(command, 6, 1, 30, 0);
     vkCmdEndRenderPass(command);
     VkBufferMemoryBarrier output_barrier = {
@@ -2234,29 +2228,8 @@ int main(void) {
             sprite_reference[i].uv[1] /
             sprite_reference[i].reciprocal_w;
     }
-    float sprite_texel_step[2] = {
-        (sprite_uv[1][0] - sprite_uv[0][0]) /
-            (sprite_x[1] - sprite_x[0]),
-        (sprite_uv[1][1] - sprite_uv[0][1]) /
-            (sprite_y[1] - sprite_y[0]),
-    };
-    for (uint32_t linear = 0; linear < 2; linear++) {
-        float low_uv[2] = {
-            linear ? sprite_uv[0][0]
-                : sprite_uv[0][0] -
-                    0.5f * sprite_texel_step[0],
-            linear ? sprite_uv[0][1]
-                : sprite_uv[0][1] -
-                    0.5f * sprite_texel_step[1],
-        };
-        float high_uv[2] = {
-            linear ? sprite_uv[1][0]
-                : sprite_uv[1][0] -
-                    0.5f * sprite_texel_step[0],
-            linear ? sprite_uv[1][1]
-                : sprite_uv[1][1] -
-                    0.5f * sprite_texel_step[1],
-        };
+    /* The same sprite is drawn with two expansion bases. */
+    for (uint32_t draw = 0; draw < 2; draw++) {
         for (uint32_t i = 0; i < 6; i++) {
             GeTnlValidationVertex expected;
             ge_tnl_validation_pack(
@@ -2271,12 +2244,12 @@ int main(void) {
                 sprite_y[y_corner];
             expected.screen_reciprocal_w[3] = 1.0f;
             expected.uv_fog[0] =
-                x_corner ? high_uv[0] : low_uv[0];
+                sprite_uv[x_corner][0];
             expected.uv_fog[1] =
-                y_corner ? high_uv[1] : low_uv[1];
+                sprite_uv[y_corner][1];
             uint32_t component = 0;
             const GeTnlValidationVertex *actual =
-                &outputs[(linear ? 15u : 9u) + i];
+                &outputs[(draw ? 15u : 9u) + i];
             if (!ge_tnl_validation_compare(
                     &expected, actual, &component)) {
                 float expected_values[12];
@@ -2289,21 +2262,20 @@ int main(void) {
                     sizeof(actual_values));
                 fprintf(
                     stderr,
-                    "%s sprite corner %u component %s mismatch: "
+                    "sprite %u corner %u component %s mismatch: "
                     "expected %.9g, got %.9g\n",
-                    linear ? "linear" : "nearest",
-                    i, component_names[component],
+                    draw, i, component_names[component],
                     expected_values[component],
                     actual_values[component]);
                 goto cleanup;
             }
         }
-        for (uint32_t linear = 0; linear < 2; linear++) {
+        for (uint32_t sprite = 0; sprite < 2; sprite++) {
             GeTnlScreenVertex expanded[6];
             const GeTnlVertex *controls =
-                &vertices[linear ? 10u : 8u];
+                &vertices[sprite ? 10u : 8u];
             if (!ge_tnl_reference_expand_through_sprite(
-                    controls, (int)linear, expanded)) {
+                    controls, expanded)) {
                 fprintf(
                     stderr,
                     "through sprite reference rejected controls\n");
@@ -2330,7 +2302,7 @@ int main(void) {
                 }
                 uint32_t component = 0;
                 uint32_t output_index =
-                    (linear ? 30u : 24u) + i;
+                    (sprite ? 30u : 24u) + i;
                 if (!ge_tnl_validation_compare(
                         &expected, &outputs[output_index],
                         &component)) {
@@ -2344,10 +2316,9 @@ int main(void) {
                         sizeof(actual_values));
                     fprintf(
                         stderr,
-                        "through sprite %s corner %u component %s "
+                        "through sprite %u corner %u component %s "
                         "mismatch: expected %.9g, got %.9g\n",
-                        linear ? "linear" : "nearest",
-                        i, component_names[component],
+                        sprite, i, component_names[component],
                         expected_values[component],
                         actual_values[component]);
                     goto cleanup;

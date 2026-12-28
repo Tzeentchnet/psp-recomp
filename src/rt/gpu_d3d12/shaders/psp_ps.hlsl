@@ -392,7 +392,6 @@ int4 shade_source(
         if ((flags & 1) != 0) {
             float rw = max(abs(input.rw), 1e-20);
             float2 uv = input.uv / rw;
-            if ((flags & 64) != 0) uv += float2(0.5, 0.5);
             float2 shifted_uv = uv + texsize.zw;
 
             bool nearest = (flags & 64) != 0;

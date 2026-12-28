@@ -783,25 +783,14 @@ int ged3d12_vertex_capture_sprite(
         u1 = p1->u / (p1->rw != 0.0f ? p1->rw : 1.0f);
         v1 = p1->v / (p1->rw != 0.0f ? p1->rw : 1.0f);
     }
-    float texel_width = (u1 - u0) / (xb - xa);
-    float texel_height = (v1 - v0) / (yb - ya);
-    const GeState *state = ge_state_ptr();
-    bool linear =
-        (state->tex_filter & 1u) != 0 ||
-        ((state->tex_filter >> 8) & 1u) != 0;
-    float ua = linear ? u0 : u0 - 0.5f * texel_width;
-    float ub = linear ? u1 : u1 - 0.5f * texel_width;
-    float va = linear ? v0 : v0 - 0.5f * texel_height;
-    float vb = linear ? v1 : v1 - 0.5f * texel_height;
-
     float z = p1->z;
     float fog = p1->fog;
-    put_vertex(xa, ya, z, 1.0f, ua, va, fog, p1->r, p1->g, p1->b, p1->a);
-    put_vertex(xb, ya, z, 1.0f, ub, va, fog, p1->r, p1->g, p1->b, p1->a);
-    put_vertex(xa, yb, z, 1.0f, ua, vb, fog, p1->r, p1->g, p1->b, p1->a);
-    put_vertex(xb, ya, z, 1.0f, ub, va, fog, p1->r, p1->g, p1->b, p1->a);
-    put_vertex(xb, yb, z, 1.0f, ub, vb, fog, p1->r, p1->g, p1->b, p1->a);
-    put_vertex(xa, yb, z, 1.0f, ua, vb, fog, p1->r, p1->g, p1->b, p1->a);
+    put_vertex(xa, ya, z, 1.0f, u0, v0, fog, p1->r, p1->g, p1->b, p1->a);
+    put_vertex(xb, ya, z, 1.0f, u1, v0, fog, p1->r, p1->g, p1->b, p1->a);
+    put_vertex(xa, yb, z, 1.0f, u0, v1, fog, p1->r, p1->g, p1->b, p1->a);
+    put_vertex(xb, ya, z, 1.0f, u1, v0, fog, p1->r, p1->g, p1->b, p1->a);
+    put_vertex(xb, yb, z, 1.0f, u1, v1, fog, p1->r, p1->g, p1->b, p1->a);
+    put_vertex(xa, yb, z, 1.0f, u0, v1, fog, p1->r, p1->g, p1->b, p1->a);
     update_batch_bounds(first, 6);
     return 1;
 }

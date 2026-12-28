@@ -50,6 +50,7 @@ make test-release-wait
 make test-memstick-state
 make test-interpreter
 make test-ge-tnl
+make test-ge-sampling
 make test-d3d12-vertex
 make check-shaders-vulkan
 make test-vulkan-tnl-validation
@@ -66,6 +67,11 @@ debug layer before closing a hardware gate.
 immutable source/CLUT snapshot payloads, mip descriptors and offset/bounds
 rejection. These tests define compute-decoder inputs but do not by themselves
 claim that the opt-in runtime cache path was exercised.
+
+`make test-ge-sampling` draws a texture whose texels all differ through the
+software rasterizer and checks which texel reached every pixel. The D3D12 and
+Vulkan pixel shaders follow the same rule: nearest filtering takes the texel
+under the pixel centre, for sprites and triangles alike.
 
 Also run:
 

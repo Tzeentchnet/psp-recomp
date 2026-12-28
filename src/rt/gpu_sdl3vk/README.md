@@ -120,8 +120,8 @@ triangles. Points that need clipping, shader-output validation runs, and
 backends without point expansion decline to the unchanged CPU path.
 Safe transform-mode sprites similarly retain two compact controls and expand
 to six vertices in the vertex shader. Expansion preserves screen-coordinate
-flooring, second-control depth/color/fog, and the nearest-versus-linear
-half-texel UV rule. Unsafe controls and validation runs use CPU fallback.
+flooring, second-control depth/color/fog, and texture coordinates evaluated at
+pixel centres. Unsafe controls and validation runs use CPU fallback.
 `SR_VULKAN_GPU_PRIMITIVE_EXPANSION=1` independently applies the same compact
 submission idea to already decoded through-mode sprite controls. Its separate
 vertex-ID shader preserves the through-mode depth/color/fog and UV rules while
@@ -141,7 +141,7 @@ writes each transformed result to a host-visible storage buffer, waits for the
 submission, and compares it with the packed CPU reference. Normal runs use the
 original shader and do not enable that optional Vulkan feature. The public
 headless validation target also reads back all six generated point corners,
-both nearest and linear six-corner sprite variants, and both preprocessing
+all six corners of transform- and through-mode sprites, and both preprocessing
 compute shaders, comparing every result with the CPU oracle.
 `SR_GPU_TNL_VALIDATE_EXACT=1` tightens live validation to numerical equality
 for every non-padding component so sub-tolerance differences can be localized

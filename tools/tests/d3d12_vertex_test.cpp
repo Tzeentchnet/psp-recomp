@@ -1192,10 +1192,10 @@ static void test_sprites(void) {
     check_float("perspective sprite ya", vertices[0].y, 20.0f);
     check_float("perspective sprite xb", vertices[1].x, 14.0f);
     check_float("perspective sprite yb", vertices[2].y, 24.0f);
-    check_float("perspective sprite ua", vertices[0].u, 3.5f);
-    check_float("perspective sprite ub", vertices[1].u, 7.5f);
-    check_float("perspective sprite va", vertices[0].v, 5.5f);
-    check_float("perspective sprite vb", vertices[2].v, 9.5f);
+    check_float("perspective sprite ua", vertices[0].u, 4.0f);
+    check_float("perspective sprite ub", vertices[1].u, 8.0f);
+    check_float("perspective sprite va", vertices[0].v, 6.0f);
+    check_float("perspective sprite vb", vertices[2].v, 10.0f);
     check_float("perspective sprite z from p1", vertices[0].z, 9.0f);
     check_float("perspective sprite rw", vertices[0].rw, 1.0f);
     check_u32("perspective sprite color", vertices[0].rgba, 0x281e140au);
@@ -1415,8 +1415,7 @@ static void test_transform_draw(void) {
         "transform preprocess is GPU-owned",
         ged3d12_vertex_capture_transform(&preprocess), 1);
     GeTnlDraw unsupported_flags = draw;
-    unsupported_flags.flags =
-        GE_TNL_DRAW_SPRITE_LINEAR_FILTER;
+    unsupported_flags.flags = 1u << 1;
     check_u32(
         "transform unsupported flags fall back",
         ged3d12_vertex_capture_transform(&unsupported_flags), 0);

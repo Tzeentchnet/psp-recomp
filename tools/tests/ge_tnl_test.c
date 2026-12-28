@@ -782,17 +782,17 @@ static void test_sprite_expansion_reference(void) {
     controls[1].color[2] = 30;
     controls[1].color[3] = 40;
     if (!ge_tnl_reference_expand_sprite(
-            &state, controls, 0, output)) {
-        fail("nearest sprite expansion rejected");
+            &state, controls, output)) {
+        fail("sprite expansion rejected");
         return;
     }
     static const float expected_xy[6][2] = {
         {8.0f, 8.0f}, {12.0f, 8.0f}, {8.0f, 12.0f},
         {12.0f, 8.0f}, {12.0f, 12.0f}, {8.0f, 12.0f},
     };
-    static const float nearest_uv[6][2] = {
-        {1.0f, 3.0f}, {9.0f, 3.0f}, {1.0f, 11.0f},
-        {9.0f, 3.0f}, {9.0f, 11.0f}, {1.0f, 11.0f},
+    static const float expected_uv[6][2] = {
+        {2.0f, 4.0f}, {10.0f, 4.0f}, {2.0f, 12.0f},
+        {10.0f, 4.0f}, {10.0f, 12.0f}, {2.0f, 12.0f},
     };
     for (uint32_t i = 0; i < 6; i++) {
         char name[96];
@@ -801,23 +801,14 @@ static void test_sprite_expansion_reference(void) {
         snprintf(name, sizeof(name), "sprite corner %u y", i);
         check_float(name, output[i].position[1], expected_xy[i][1]);
         snprintf(name, sizeof(name), "sprite corner %u u", i);
-        check_float(name, output[i].texcoord[0], nearest_uv[i][0]);
+        check_float(name, output[i].texcoord[0], expected_uv[i][0]);
         snprintf(name, sizeof(name), "sprite corner %u v", i);
-        check_float(name, output[i].texcoord[1], nearest_uv[i][1]);
+        check_float(name, output[i].texcoord[1], expected_uv[i][1]);
         snprintf(name, sizeof(name), "sprite corner %u rw", i);
         check_float(name, output[i].position[3], 1.0f);
         snprintf(name, sizeof(name), "sprite corner %u color", i);
         check_u32(name, output[i].color, 0x281e140au);
     }
-    if (!ge_tnl_reference_expand_sprite(
-            &state, controls, 1, output)) {
-        fail("linear sprite expansion rejected");
-        return;
-    }
-    check_float("linear sprite low u", output[0].texcoord[0], 2.0f);
-    check_float("linear sprite low v", output[0].texcoord[1], 4.0f);
-    check_float("linear sprite high u", output[4].texcoord[0], 10.0f);
-    check_float("linear sprite high v", output[4].texcoord[1], 12.0f);
 }
 
 static void test_validation_abi(void) {

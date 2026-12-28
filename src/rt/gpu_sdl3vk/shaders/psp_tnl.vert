@@ -336,7 +336,7 @@ void main() {
 #if defined(TNL_EXPAND_POINTS) || \
     defined(TNL_EXPAND_SPRITES) || \
     defined(TNL_EXPAND_THROUGH_SPRITES)
-    uint expansion_base = pc.tnl.w & 0x7fffffffu;
+    uint expansion_base = pc.tnl.w;
     uint expanded_vertex =
         uint(gl_VertexIndex) - expansion_base;
     const vec2 corners[6] = vec2[](
@@ -368,16 +368,9 @@ void main() {
     output_vertex.screen.y = corner.y != 0.0 ? yb : ya;
     output_vertex.reciprocal_w = 1.0;
     if (xb > xa && yb > ya) {
-        vec2 first_uv = first.uv / first.reciprocal_w;
-        vec2 second_uv = second.uv / second.reciprocal_w;
-        vec2 texel_step =
-            (second_uv - first_uv) / vec2(xb - xa, yb - ya);
-        bool linear_filter = (pc.tnl.w & 0x80000000u) != 0u;
-        vec2 low_uv = linear_filter
-            ? first_uv : first_uv - 0.5 * texel_step;
         output_vertex.uv = mix(
-            low_uv, linear_filter ? second_uv
-                : second_uv - 0.5 * texel_step,
+            first.uv / first.reciprocal_w,
+            second.uv / second.reciprocal_w,
             corner);
     } else {
         output_vertex.screen.xy = vec2(xa, ya);
@@ -400,15 +393,7 @@ void main() {
     output_vertex.fog = 1.0;
     output_vertex.color = second.color;
     if (xb > xa && yb > ya) {
-        vec2 texel_step =
-            (second.uv - first.uv) / vec2(xb - xa, yb - ya);
-        bool linear_filter = (pc.tnl.w & 0x80000000u) != 0u;
-        vec2 low_uv = linear_filter
-            ? first.uv : first.uv - 0.5 * texel_step;
-        output_vertex.uv = mix(
-            low_uv, linear_filter ? second.uv
-                : second.uv - 0.5 * texel_step,
-            corner);
+        output_vertex.uv = mix(first.uv, second.uv, corner);
     } else {
         output_vertex.screen.xy = vec2(xa, ya);
         output_vertex.uv = second.uv;

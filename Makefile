@@ -169,7 +169,7 @@ GLSLANG_VALIDATOR ?= glslangValidator
         shaders-d3d12 check-shaders-d3d12 \
         shaders-vulkan check-shaders-vulkan \
         test-d3d12-vertex test-dispatch-table test-fps-counter \
-        test-perf-stats test-ge-patch-math test-ge-tnl \
+        test-perf-stats test-ge-patch-math test-ge-tnl test-ge-sampling \
         test-input-config test-input-script test-settings-path \
         test-module-loader test-release-wait test-memstick-state \
         test-interpreter test-texture-scaler \
@@ -450,6 +450,13 @@ test-ge-tnl:
 		src/rt/ge.c -o build/tests/ge_tnl_decode_test.exe -lm
 	./build/tests/ge_tnl_decode_test.exe
 
+test-ge-sampling:
+	@mkdir -p build/tests
+	$(CC) -std=c11 -O2 -ffp-contract=off -fno-strict-aliasing \
+		-Isrc/rt -Wall -Wextra tools/tests/ge_sampling_test.c \
+		src/rt/ge.c -o build/tests/ge_sampling_test.exe -lm
+	./build/tests/ge_sampling_test.exe
+
 test-memstick-state:
 	@mkdir -p build/tests
 	$(CC) -std=c11 -O0 -Isrc/rt -Wall -Wextra \
@@ -588,7 +595,7 @@ test-host-lifecycle:
 	./build/tests/host_lifecycle_test
 
 test-runtime: test-dispatch-table test-fps-counter test-perf-stats test-h264-psmf \
-	test-ge-patch-math test-ge-tnl test-input-config test-input-script test-settings-path \
+	test-ge-patch-math test-ge-tnl test-ge-sampling test-input-config test-input-script test-settings-path \
 	test-graphics-config \
 	test-module-loader test-release-wait test-memstick-state test-interpreter \
 	test-texture-scaler test-vulkan-shader-state test-host-lifecycle

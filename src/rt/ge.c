@@ -1007,10 +1007,12 @@ static void sample_tex_cached(
     entry->generation = s_texel_cache_generation;
 }
 
+/* fu/fv_coord are the texture coordinates at the pixel centre. Nearest filtering takes the texel
+ * that contains them: PPSSPP's GetTexelCoordinates truncates and adds no half texel. */
 static void sample_tex_f(float fu, float fv_coord, int *r, int *g, int *b, int *a) {
     static int nobil = -1; if (nobil < 0) nobil = getenv("SR_NOBILINEAR") ? 1 : 0;
     int use_linear = !nobil && ((ge.tex_filter & 1) || ((ge.tex_filter >> 8) & 1));
-    if (!use_linear) { sample_tex((int)(fu + 0.5f), (int)(fv_coord + 0.5f), r, g, b, a); return; }
+    if (!use_linear) { sample_tex((int)floorf(fu), (int)floorf(fv_coord), r, g, b, a); return; }
     fu -= 0.5f; fv_coord -= 0.5f;
     int u0 = (int)floorf(fu), v0 = (int)floorf(fv_coord);
     int fx = (int)((fu - u0) * 256.0f), fy = (int)((fv_coord - v0) * 256.0f);
@@ -2739,11 +2741,7 @@ static int build_tnl_draw(
     draw->vertex_count = canonical_count;
     draw->index_count = index_count;
     draw->primitive = (uint32_t)primitive;
-    draw->flags =
-        primitive == GE_TNL_SPRITES &&
-        ((ge.tex_filter & 1u) != 0u ||
-         ((ge.tex_filter >> 8u) & 1u) != 0u)
-            ? GE_TNL_DRAW_SPRITE_LINEAR_FILTER : 0;
+    draw->flags = 0;
     return 1;
 }
 
@@ -3416,15 +3414,10 @@ static void fill_sprite(const Vtx *p0, const Vtx *p1, int persp) {
     if (persp) s_stat.spr3d++; else s_stat.spr2d++;
     float uw =(xb>xa)?(u1-u0)/(float)(xb-xa):0;
     float uvv=(yb>ya)?(v1-v0)/(float)(yb-ya):0;
-    int linear =
-        (ge.tex_filter & 1u) != 0 ||
-        ((ge.tex_filter >> 8) & 1u) != 0;
-    float sample_x = linear ? 0.5f : 0.0f;
-    float sample_y = linear ? 0.5f : 0.0f;
-    for (int y=ya; y<yb; y++) {
-        float fv = v0 + ((float)(y - ya) + sample_y) * uvv;
+    for (int y=ya; y<yb; y++) {  /* texture coordinates at the pixel centre, as in raster_tri */
+        float fv = v0 + ((float)(y - ya) + 0.5f) * uvv;
         for (int x=xa; x<xb; x++) {
-            float u = u0 + ((float)(x - xa) + sample_x) * uw;
+            float u = u0 + ((float)(x - xa) + 0.5f) * uw;
             int r,g,b,a;
             if (!shade(u,fv,fog,p1->r,p1->g,p1->b,p1->a,&r,&g,&b,&a)) continue;
             if (use_z) put_px_rgba_z(x,y,pz,r,g,b,a);

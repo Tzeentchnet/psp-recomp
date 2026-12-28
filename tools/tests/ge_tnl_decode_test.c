@@ -773,9 +773,7 @@ static void test_sprite_expansion_route(void) {
     check_u32("sprite primitive", s_primitive, GE_TNL_SPRITES);
     check_u32("sprite canonical controls", s_vertex_count, 2);
     check_u32("sprite control indices", s_index_count, 2);
-    check_u32(
-        "sprite linear filter flag", s_draw_flags,
-        GE_TNL_DRAW_SPRITE_LINEAR_FILTER);
+    check_u32("sprite draw flags", s_draw_flags, 0);
     check_u32("sprite CPU fallback count", s_sprite_calls, 0);
 
     configure_state(vertex_type);
