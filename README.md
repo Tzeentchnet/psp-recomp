@@ -339,7 +339,8 @@ Filesystem checks run on a sleeping watcher thread; the presentation path only
 checks an atomic reload notification and performs no periodic file I/O.
 Set `SR_INPUT_HOT_RELOAD=0` to disable the watcher for diagnostics.
 
-Bindings accept up to four comma-separated inputs or `none`. Keyboard inputs
+Bindings accept up to four comma-separated inputs or `none`. An empty value also
+means `none`; other settings left empty keep their defaults. Keyboard inputs
 are `A`-`Z`, `0`-`9`, `enter`, `left_shift`, `right_shift`, `up`, `right`,
 `down`, `left`, `space`, `tab`, `backspace`, `left_ctrl`, and `right_ctrl`.
 Mouse inputs are `left`, `right`, `middle`, `x1`, and `x2`.
@@ -351,9 +352,11 @@ as `Return`, `Space` or `Left Shift`, and Xbox or PlayStation button names
 such as `A`, `Cross`, `LB`, `R2` or `DPad Up` (case, spaces, `_` and `-` are
 ignored). A key on a `gamepad.*` line or a button on a `keyboard.*` line is
 skipped, so a launcher that stores both devices on one action does not break
-the file. Other invalid settings stop startup
-with a line-specific error instead of silently falling back. Set
-`SR_INPUT_CONFIG=<path>` to use another file, or `SR_INPUT_CONFIG=0` to use
+the file. Any other invalid setting does not stop the game: the log names the
+line and warns that the default controls apply, and the file is left unchanged
+until it is corrected. Set
+`SR_INPUT_CONFIG=<path>` to use another file, which must be valid, or
+`SR_INPUT_CONFIG=0` to use
 built-in defaults without reading or writing a file. An untouched generated
 v1, v2, or v3 config is migrated automatically to the v4 PC defaults;
 customized older files retain their bindings and inherit the disabled

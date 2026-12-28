@@ -11,6 +11,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <process.h>
 
 #define SR_TEST_PATH_MAX MAX_PATH
 #define SR_TEST_PATH_SEPARATOR "\\"
@@ -36,6 +37,17 @@ static inline int sr_test_rmdir(const char *path) {
     return RemoveDirectoryA(path) != 0;
 }
 
+/* Runs this test program again with one argument; returns its exit code or -1. */
+static inline int sr_test_run_self(const char *program, const char *argument) {
+    char path[SR_TEST_PATH_MAX];
+    char quoted[SR_TEST_PATH_MAX + 2];
+    DWORD length = GetModuleFileNameA(NULL, path, sizeof(path));
+    (void)program;
+    if (!length || length >= sizeof(path)) return -1;
+    snprintf(quoted, sizeof(quoted), "\"%s\"", path);
+    return (int)_spawnl(_P_WAIT, path, quoted, argument, (char *)NULL);
+}
+
 static inline int sr_test_temp_directory(char *path, size_t path_size) {
     DWORD length = GetTempPathA((DWORD)path_size, path);
     return length > 0 && length < path_size;
@@ -44,6 +56,7 @@ static inline int sr_test_temp_directory(char *path, size_t path_size) {
 #else
 
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define SR_TEST_PATH_MAX 1024
@@ -73,6 +86,20 @@ static inline int sr_test_mkdir(const char *path) {
 
 static inline int sr_test_rmdir(const char *path) {
     return rmdir(path) == 0;
+}
+
+/* Runs this test program again with one argument; returns its exit code or -1. */
+static inline int sr_test_run_self(const char *program, const char *argument) {
+    int status = 0;
+    pid_t child = fork();
+    if (child < 0) return -1;
+    if (child == 0) {
+        execl(program, program, argument, (char *)NULL);
+        _exit(127);
+    }
+    while (waitpid(child, &status, 0) < 0)
+        if (errno != EINTR) return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
 static inline int sr_test_temp_directory(char *path, size_t path_size) {
