@@ -145,6 +145,8 @@ int sr_graphics_config_parse(
         return 0;
     }
 
+    /* Some editors save UTF-8 with a byte order mark. */
+    if (strncmp(cursor, "\xef\xbb\xbf", 3) == 0) cursor += 3;
     while (*cursor) {
         char line[512];
         size_t length = 0;
@@ -183,12 +185,14 @@ int sr_graphics_config_parse(
         *equals = 0;
         name = trim(entry);
         value = trim(equals + 1);
-        if (!name[0] || !value[0]) {
+        if (!name[0]) {
             set_error(
                 error, error_size, line_number,
-                "empty name or value", NULL);
+                "empty name", NULL);
             return 0;
         }
+        /* An empty value is the same as leaving the line out. */
+        if (!value[0]) continue;
 
         if (text_equal(name, "quality")) {
             int quality_mode = quality_from_name(value);
@@ -371,8 +375,21 @@ static char *read_config(
     return text;
 }
 
+/* A bad graphics.ini must not keep the game from starting. s_config still holds the
+ * defaults, and the file is left alone. */
+static int start_with_default_graphics(void) {
+    fprintf(
+        stderr,
+        "graphics: warning: using default settings; correct %s and restart\n",
+        s_config_path);
+    s_first_run = 0;
+    s_initialized = 1;
+    return 1;
+}
+
 int sr_graphics_config_init(void) {
     const char *override;
+    int required;
     char error[512];
     FILE *existing;
     char *text;
@@ -390,7 +407,8 @@ int sr_graphics_config_init(void) {
             "graphics: defaults (config disabled by SR_GRAPHICS_CONFIG=0)\n");
         return 1;
     }
-    if (override && override[0]) {
+    required = override && override[0];
+    if (required) {
         if (strlen(override) >= sizeof(s_config_path)) {
             fprintf(stderr, "graphics: SR_GRAPHICS_CONFIG path is too long\n");
             return 0;
@@ -410,7 +428,7 @@ int sr_graphics_config_init(void) {
             fprintf(
                 stderr, "graphics: cannot open %s: %s\n",
                 s_config_path, strerror(errno));
-            return 0;
+            return required ? 0 : start_with_default_graphics();
         }
         s_first_run = 1;
         s_initialized = 1;
@@ -424,7 +442,7 @@ int sr_graphics_config_init(void) {
     text = read_config(s_config_path, error, sizeof(error));
     if (!text) {
         fprintf(stderr, "graphics: %s\n", error);
-        return 0;
+        return required ? 0 : start_with_default_graphics();
     }
     sr_graphics_config_defaults(&parsed);
     if (!sr_graphics_config_parse(
@@ -433,7 +451,7 @@ int sr_graphics_config_init(void) {
         fprintf(
             stderr, "graphics: invalid %s: %s\n",
             s_config_path, error);
-        return 0;
+        return required ? 0 : start_with_default_graphics();
     }
     free(text);
     s_config = parsed;

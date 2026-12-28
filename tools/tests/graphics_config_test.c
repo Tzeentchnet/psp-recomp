@@ -90,7 +90,85 @@ static void test_auto_quality(void) {
         SR_GRAPHICS_AUTO_PROFILE_REFERENCE);
 }
 
-int main(void) {
+static int write_text(const char *path, const char *text) {
+    FILE *file = fopen(path, "wb");
+    size_t length = strlen(text);
+    int ok;
+    if (!file) return 0;
+    ok = fwrite(text, 1, length, file) == length;
+    return fclose(file) == 0 && ok;
+}
+
+static int file_equals(const char *path, const char *expected) {
+    char text[1024];
+    FILE *file = fopen(path, "rb");
+    size_t length;
+    if (!file) return 0;
+    length = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    text[length] = 0;
+    return strcmp(text, expected) == 0;
+}
+
+/* sr_graphics_config_init() succeeds once per process, so main() runs this in a second one. */
+static int test_invalid_startup_config(void) {
+    static const char invalid[] =
+        "internal_resolution = 6\nanti_aliasing = msaa\n";
+    char directory[SR_TEST_PATH_MAX];
+    char path[SR_TEST_PATH_MAX + 16];
+    char error[256];
+    SrGraphicsConfig defaults;
+    const SrGraphicsConfig *active;
+
+    check_true(
+        "invalid config directory path",
+        sr_test_temp_path(
+            directory, sizeof(directory), "kzl-graphics-invalid", ""));
+    check_true("create invalid config directory", sr_test_mkdir(directory));
+    snprintf(path, sizeof(path), "%s/graphics.ini", directory);
+    check_true("write invalid config", write_text(path, invalid));
+
+    check_true(
+        "set explicit invalid config",
+        sr_test_set_env("SR_GRAPHICS_CONFIG", path));
+    check_true(
+        "explicit invalid config stops startup", !sr_graphics_config_init());
+    check_true(
+        "clear explicit invalid config",
+        sr_test_set_env("SR_GRAPHICS_CONFIG", NULL));
+
+    check_true(
+        "set invalid settings directory",
+        sr_test_set_env("SR_SETTINGS_DIR", directory));
+    check_true(
+        "invalid config does not stop startup", sr_graphics_config_init());
+    check_true(
+        "invalid config is not a first run", !sr_graphics_config_first_run());
+    sr_graphics_config_defaults(&defaults);
+    active = sr_graphics_config_get();
+    check_true("invalid config leaves settings active", active != NULL);
+    if (active) {
+        check_u32(
+            "invalid config is not partly applied",
+            active->internal_resolution, defaults.internal_resolution);
+        check_u32(
+            "invalid config uses default renderer",
+            (uint32_t)active->renderer, (uint32_t)defaults.renderer);
+    }
+    check_true("invalid config is not overwritten", file_equals(path, invalid));
+    check_true(
+        "settings can replace an invalid config",
+        sr_graphics_config_save(&defaults, error, sizeof(error)) &&
+            !file_equals(path, invalid));
+    check_true("remove invalid config", remove(path) == 0);
+    check_true("remove invalid config directory", sr_test_rmdir(directory));
+    return failures ? 1 : 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--invalid-startup") == 0)
+        return test_invalid_startup_config();
+
     SrGraphicsConfig config;
     char error[256];
     char config_path[SR_TEST_PATH_MAX];
@@ -219,6 +297,55 @@ int main(void) {
         !sr_graphics_config_parse(
             &config, "anisotropic_filtering=16\n",
             error, sizeof(error)));
+
+    sr_graphics_config_defaults(&config);
+    check_true(
+        "accept empty values",
+        sr_graphics_config_parse(
+            &config,
+            "renderer =\n"
+            "quality =\r\n"
+            "internal_resolution = \n"
+            "texture_scale = 3\n"
+            "d3d12_full_rate=\n"
+            "anti_aliasing =\n"
+            "skip_startup =\n",
+            error, sizeof(error)));
+    {
+        SrGraphicsConfig defaults;
+        sr_graphics_config_defaults(&defaults);
+        check_u32(
+            "empty renderer keeps default",
+            (uint32_t)config.renderer, (uint32_t)defaults.renderer);
+        check_u32(
+            "empty resolution keeps default",
+            config.internal_resolution, defaults.internal_resolution);
+        check_u32(
+            "empty startup skip keeps default",
+            config.skip_startup, defaults.skip_startup);
+    }
+    check_u32(
+        "empty quality is the same as none",
+        (uint32_t)config.quality_mode, SR_GRAPHICS_QUALITY_MANUAL);
+    check_u32("value beside empty ones applies", config.texture_scale, 3);
+    sr_graphics_config_defaults(&config);
+    check_true(
+        "reject empty name",
+        !sr_graphics_config_parse(&config, "= 2\n", error, sizeof(error)));
+    check_true("empty name diagnostic", strstr(error, "empty name") != NULL);
+    sr_graphics_config_defaults(&config);
+    check_true(
+        "accept UTF-8 byte order mark",
+        sr_graphics_config_parse(
+            &config,
+            "\xef\xbb\xbfinternal_resolution = 4\n",
+            error, sizeof(error)));
+    check_u32(
+        "setting after byte order mark", config.internal_resolution, 4);
+
+    check_u32(
+        "invalid startup config",
+        (uint32_t)sr_test_run_self(argv[0], "--invalid-startup"), 0);
 
     check_true(
         "temporary config path",

@@ -361,8 +361,12 @@ built-in defaults without reading or writing a file. An untouched generated
 v1, v2, or v3 config is migrated automatically to the v4 PC defaults;
 customized older files retain their bindings and inherit the disabled
 twin-stick defaults.
+An invalid `graphics.ini` does not stop the game either: the log names the line
+and the default settings apply until the file is corrected and the game
+restarted. A setting left empty keeps its default.
 Set `SR_GRAPHICS_CONFIG=<path>` or `SR_SETTINGS_DIR=<directory>` for isolated
-automation. `SR_GRAPHICS_CONFIG=0` uses the built-in graphics defaults without
+automation. A file named by `SR_GRAPHICS_CONFIG` must be valid.
+`SR_GRAPHICS_CONFIG=0` uses the built-in graphics defaults without
 opening the first-run launcher or reading/writing a file.
 On macOS, default mutable settings are stored in the title's Application
 Support directory rather than beside the executable. `SR_RESOURCE_DIR`
