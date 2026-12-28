@@ -421,6 +421,8 @@ int sr_input_config_parse(
     int line_number = 0;
     const char *cursor = text;
     if (error && error_size) error[0] = 0;
+    /* Some editors save UTF-8 with a byte order mark. */
+    if (strncmp(cursor, "\xef\xbb\xbf", 3) == 0) cursor += 3;
     while (*cursor) {
         char line[512];
         size_t length = 0;
@@ -446,8 +448,8 @@ int sr_input_config_parse(
         *equals = 0;
         char *name = trim(entry);
         char *value = trim(equals + 1);
-        if (!*name || !*value) {
-            set_error(error, error_size, line_number, "empty name or value", NULL);
+        if (!*name) {
+            set_error(error, error_size, line_number, "empty name", NULL);
             return 0;
         }
 
@@ -513,10 +515,14 @@ int sr_input_config_parse(
         seen |= 1ull << setting;
 
         if (binding) {
+            /* An empty value leaves the action unbound, the same as 'none'. */
             if (!parse_binding(
                     binding, value, binding_type,
                     line_number, error, error_size))
                 return 0;
+        } else if (!*value) {
+            /* A number or a switch has no unbound state, so it keeps its default. */
+            continue;
         } else if (
             text_equal(name, "analog.invert_y") ||
             text_equal(name, "twin_stick.enabled") ||
@@ -1023,6 +1029,17 @@ static int is_default_config(const SrInputConfig *config) {
            config->aim_invert_y == defaults.aim_invert_y;
 }
 
+/* A bad input.ini must not keep the game from starting. s_config still holds the defaults,
+ * the file is left alone, and hot reload picks up a corrected one. */
+static int start_with_default_controls(void) {
+    fprintf(
+        stderr,
+        "input: warning: using default controls until %s is corrected\n",
+        s_config_path);
+    s_initialized = 1;
+    return 1;
+}
+
 int sr_input_init(void) {
     char error[512];
     if (s_initialized) return 1;
@@ -1068,7 +1085,7 @@ int sr_input_init(void) {
     char *text = read_config(s_config_path, error, sizeof(error));
     if (!text) {
         fprintf(stderr, "input: %s\n", error);
-        return 0;
+        return required ? 0 : start_with_default_controls();
     }
     SrInputConfig parsed;
     sr_input_config_defaults(&parsed);
@@ -1079,7 +1096,7 @@ int sr_input_init(void) {
     free(text);
     if (!ok) {
         fprintf(stderr, "input: invalid %s: %s\n", s_config_path, error);
-        return 0;
+        return required ? 0 : start_with_default_controls();
     }
     if (!required &&
         ((legacy_version && is_legacy_default_config(&parsed)) ||

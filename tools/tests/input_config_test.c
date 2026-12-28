@@ -43,7 +43,95 @@ static int fake_down(void *context, int value) {
     return value >= 0 && value < 512 && state[value];
 }
 
-int main(void) {
+static int write_text(const char *path, const char *text) {
+    FILE *file = fopen(path, "wb");
+    size_t length = strlen(text);
+    int ok;
+    if (!file) return 0;
+    ok = fwrite(text, 1, length, file) == length;
+    return fclose(file) == 0 && ok;
+}
+
+static int file_equals(const char *path, const char *expected) {
+    char text[1024];
+    FILE *file = fopen(path, "rb");
+    size_t length;
+    if (!file) return 0;
+    length = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    text[length] = 0;
+    return strcmp(text, expected) == 0;
+}
+
+/* sr_input_init() succeeds once per process, so main() runs this in a second one. */
+static int test_invalid_startup_config(void) {
+    static const char invalid[] =
+        "gamepad.cross = north\ngamepad.circle = banana\n";
+    char directory[SR_TEST_PATH_MAX];
+    char path[SR_TEST_PATH_MAX + 16];
+    const SrInputConfig *active;
+
+    check_true(
+        "invalid config directory path",
+        sr_test_temp_path(
+            directory, sizeof(directory), "kzl-input-invalid", ""));
+    check_true("create invalid config directory", sr_test_mkdir(directory));
+    snprintf(path, sizeof(path), "%s/input.ini", directory);
+    check_true("write invalid config", write_text(path, invalid));
+
+    check_true(
+        "set explicit invalid config",
+        sr_test_set_env("SR_INPUT_CONFIG", path));
+    check_true("explicit invalid config stops startup", !sr_input_init());
+    check_true(
+        "clear explicit invalid config",
+        sr_test_set_env("SR_INPUT_CONFIG", NULL));
+
+    check_true(
+        "set invalid settings directory",
+        sr_test_set_env("SR_SETTINGS_DIR", directory));
+    check_true("invalid config does not stop startup", sr_input_init());
+    active = sr_input_config_get();
+    check_true("invalid config leaves controls active", active != NULL);
+    if (active) {
+        check_u32(
+            "invalid config is not partly applied",
+            (uint32_t)active->gamepad[SR_INPUT_CROSS].values[0],
+            SR_PAD_SOUTH);
+        check_u32(
+            "invalid config uses default binding",
+            (uint32_t)active->gamepad[SR_INPUT_CIRCLE].values[0],
+            SR_PAD_EAST);
+    }
+    check_true("invalid config is not overwritten", file_equals(path, invalid));
+
+    check_true("start invalid config watcher", sr_input_start_hot_reload());
+    sr_test_sleep_ms(50);
+    check_true(
+        "correct invalid config",
+        write_text(path, "gamepad.cross = north\ngamepad.circle =\n"));
+    sr_test_sleep_ms(350);
+    sr_input_poll_reload();
+    active = sr_input_config_get();
+    if (active) {
+        check_u32(
+            "corrected config is hot reloaded",
+            (uint32_t)active->gamepad[SR_INPUT_CROSS].values[0],
+            SR_PAD_NORTH);
+        check_u32(
+            "corrected config unbinds an empty action",
+            (uint32_t)active->gamepad[SR_INPUT_CIRCLE].count, 0);
+    }
+    sr_input_stop_hot_reload();
+    check_true("remove invalid config", remove(path) == 0);
+    check_true("remove invalid config directory", sr_test_rmdir(directory));
+    return failures ? 1 : 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--invalid-startup") == 0)
+        return test_invalid_startup_config();
+
     SrInputConfig config;
     uint8_t keys[512] = {0};
     uint8_t mouse[512] = {0};
@@ -292,6 +380,69 @@ int main(void) {
         "reject mixed none",
         !sr_input_config_parse(
             &config, "keyboard.cross=none,X\n", error, sizeof(error)));
+
+    sr_input_config_defaults(&config);
+    check_true(
+        "accept empty values",
+        sr_input_config_parse(
+            &config,
+            "keyboard.up=\n"
+            "keyboard.analog_up = \n"
+            "mouse.r =\r\n"
+            "gamepad.cross =   \n"
+            "gamepad.circle = north\n"
+            "analog.deadzone =\n"
+            "analog.invert_y =\n"
+            "analog.curve = 2.0\n",
+            error, sizeof(error)));
+    check_u32("empty keyboard value unbinds",
+              (uint32_t)config.keyboard[SR_INPUT_UP].count, 0);
+    check_u32("empty analog key value unbinds",
+              (uint32_t)config.analog_keyboard[SR_INPUT_ANALOG_UP].count, 0);
+    check_u32("empty mouse value unbinds",
+              (uint32_t)config.mouse[SR_INPUT_R].count, 0);
+    check_u32("empty gamepad value unbinds",
+              (uint32_t)config.gamepad[SR_INPUT_CROSS].count, 0);
+    check_u32("line after an empty value applies",
+              (uint32_t)config.gamepad[SR_INPUT_CIRCLE].values[0], SR_PAD_NORTH);
+    check_true("empty number keeps default", config.deadzone == 0.24);
+    check_true("empty boolean keeps default", config.invert_y == 0);
+    check_true("number after an empty value applies", config.curve == 2.0);
+    check_true(
+        "format an unbound action",
+        sr_input_config_format_gamepad_binding(
+            &config, SR_INPUT_CROSS, error, sizeof(error)) &&
+            strcmp(error, "none") == 0);
+    sr_input_config_defaults(&config);
+    check_true(
+        "reject empty name",
+        !sr_input_config_parse(&config, "= north\n", error, sizeof(error)));
+    check_true("empty name diagnostic", strstr(error, "empty name") != NULL);
+    sr_input_config_defaults(&config);
+    check_true(
+        "reject unknown setting with an empty value",
+        !sr_input_config_parse(
+            &config, "gamepad.jump =\n", error, sizeof(error)));
+    sr_input_config_defaults(&config);
+    check_true(
+        "accept UTF-8 byte order mark",
+        sr_input_config_parse(
+            &config,
+            "\xef\xbb\xbfgamepad.cross = north\n",
+            error, sizeof(error)));
+    check_u32("binding after byte order mark",
+              (uint32_t)config.gamepad[SR_INPUT_CROSS].values[0], SR_PAD_NORTH);
+    sr_input_config_defaults(&config);
+    check_true(
+        "accept byte order mark before a comment",
+        sr_input_config_parse(
+            &config,
+            "\xef\xbb\xbf# KZL input config v4\n",
+            error, sizeof(error)));
+
+    check_u32(
+        "invalid startup config",
+        (uint32_t)sr_test_run_self(argv[0], "--invalid-startup"), 0);
 
     char input_root[SR_TEST_PATH_MAX];
     char config_dir[SR_TEST_PATH_MAX];
