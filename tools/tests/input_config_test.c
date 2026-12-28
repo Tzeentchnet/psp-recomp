@@ -128,9 +128,115 @@ static int test_invalid_startup_config(void) {
     return failures ? 1 : 0;
 }
 
+static int has_twin_stick_preset(const SrInputConfig *config) {
+    char l[128], r[128], fire[128];
+    return config && config->twin_stick_enabled &&
+           !config->aim_invert_x && config->aim_invert_y &&
+           sr_input_config_format_gamepad_binding(
+               config, SR_INPUT_L, l, sizeof(l)) &&
+           sr_input_config_format_gamepad_binding(
+               config, SR_INPUT_R, r, sizeof(r)) &&
+           sr_input_config_format_gamepad_binding(
+               config, SR_INPUT_SQUARE, fire, sizeof(fire)) &&
+           strcmp(l, "left_shoulder") == 0 &&
+           strcmp(r, "left_trigger") == 0 &&
+           strcmp(fire, "west, right_trigger") == 0;
+}
+
+static int has_standard_sticks(const SrInputConfig *config) {
+    char l[128], r[128], fire[128];
+    return config && !config->twin_stick_enabled &&
+           !config->aim_invert_x && !config->aim_invert_y &&
+           sr_input_config_format_gamepad_binding(
+               config, SR_INPUT_L, l, sizeof(l)) &&
+           sr_input_config_format_gamepad_binding(
+               config, SR_INPUT_R, r, sizeof(r)) &&
+           sr_input_config_format_gamepad_binding(
+               config, SR_INPUT_SQUARE, fire, sizeof(fire)) &&
+           strcmp(l, "left_shoulder, left_trigger") == 0 &&
+           strcmp(r, "right_shoulder, right_trigger") == 0 &&
+           strcmp(fire, "west") == 0;
+}
+
+/* Which controls a player starts with. Each case runs in its own process, like the one above. */
+static const struct {
+    const char *argument;
+    const char *file;      /* input.ini before the start, or NULL for none */
+    const char *override;  /* SR_INPUT_CONFIG */
+    int twin_stick;
+    int rewritten;         /* a v5 file with the new default is there afterwards */
+} s_startup_cases[] = {
+    {"--startup-new-player", NULL, NULL, 1, 1},
+    {"--startup-untouched-v4",
+     "# KZL input config v4\ntwin_stick.enabled = false\n", NULL, 1, 1},
+    {"--startup-customized-v4",
+     "# KZL input config v4\nkeyboard.cross = C\ntwin_stick.enabled = false\n",
+     NULL, 0, 0},
+    {"--startup-switched-off-v5",
+     "# KZL input config v5\ntwin_stick.enabled = false\n", NULL, 0, 0},
+    {"--startup-not-mentioned", "keyboard.cross = C\n", NULL, 0, 0},
+    {"--startup-config-disabled", NULL, "0", 0, 0},
+};
+
+static int test_startup_case(size_t index) {
+    char directory[SR_TEST_PATH_MAX];
+    char path[SR_TEST_PATH_MAX + 16];
+    const char *name = s_startup_cases[index].argument;
+    const char *before = s_startup_cases[index].file;
+    FILE *file;
+
+    check_true(
+        name,
+        sr_test_temp_path(
+            directory, sizeof(directory), "kzl-input-startup", "") &&
+            sr_test_mkdir(directory));
+    snprintf(path, sizeof(path), "%s/input.ini", directory);
+    if (before) check_true(name, write_text(path, before));
+    check_true(
+        name,
+        sr_test_set_env("SR_INPUT_CONFIG", s_startup_cases[index].override) &&
+            sr_test_set_env("SR_SETTINGS_DIR", directory) &&
+            sr_input_init());
+    check_true(
+        name,
+        s_startup_cases[index].twin_stick
+            ? has_twin_stick_preset(sr_input_config_get())
+            : has_standard_sticks(sr_input_config_get()));
+    check_true(
+        name,
+        sr_input_twin_stick_enabled() == s_startup_cases[index].twin_stick);
+
+    if (s_startup_cases[index].rewritten) {
+        char text[4096];
+        size_t length = 0;
+        file = fopen(path, "rb");
+        if (file) {
+            length = fread(text, 1, sizeof(text) - 1, file);
+            fclose(file);
+        }
+        text[length] = 0;
+        check_true(name, strstr(text, "# KZL input config v5") != NULL);
+        check_true(name, strstr(text, "twin_stick.enabled = true") != NULL);
+        /* The written file must load as the same controls. */
+        check_true(name, sr_input_config_reload(text, sizeof(text)));
+        check_true(name, has_twin_stick_preset(sr_input_config_get()));
+    } else if (before) {
+        check_true(name, file_equals(path, before));
+    }
+    remove(path);
+    check_true(name, sr_test_rmdir(directory));
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--invalid-startup") == 0)
         return test_invalid_startup_config();
+    for (size_t i = 0;
+         argc > 1 && i < sizeof(s_startup_cases) / sizeof(s_startup_cases[0]);
+         i++) {
+        if (strcmp(argv[1], s_startup_cases[i].argument) == 0)
+            return test_startup_case(i);
+    }
 
     SrInputConfig config;
     uint8_t keys[512] = {0};
@@ -182,7 +288,7 @@ int main(int argc, char **argv) {
     sr_input_config_analog(&config, 32767, -32768, &lx, &ly);
     check_u32("clamped diagonal x", lx, 218);
     check_u32("clamped diagonal y", ly, 37);
-    check_true("twin stick disabled by default", !config.twin_stick_enabled);
+    check_true("standard controls leave twin stick off", !config.twin_stick_enabled);
 
     SrInputSticks sticks = {32767, -32768, -32768, 32767};
     SrInputTwinStickState twin_state = {0xffffffffu};
@@ -214,6 +320,17 @@ int main(int argc, char **argv) {
     check_true(
         "twin stick fire binding",
         strcmp(error, "west, right_trigger") == 0);
+
+    sr_input_config_first_run_defaults(&config);
+    check_true("first run uses the preset", has_twin_stick_preset(&config));
+    config.gamepad[SR_INPUT_CIRCLE].values[0] = SR_PAD_NORTH;
+    sr_input_config_remove_twin_stick_defaults(&config);
+    check_true(
+        "switching twin stick off restores the standard controls",
+        has_standard_sticks(&config));
+    check_u32(
+        "switching twin stick off keeps other bindings",
+        (uint32_t)config.gamepad[SR_INPUT_CIRCLE].values[0], SR_PAD_NORTH);
 
     const char custom[] =
         "keyboard.cross = C\n"
@@ -443,6 +560,13 @@ int main(int argc, char **argv) {
     check_u32(
         "invalid startup config",
         (uint32_t)sr_test_run_self(argv[0], "--invalid-startup"), 0);
+    for (size_t i = 0;
+         i < sizeof(s_startup_cases) / sizeof(s_startup_cases[0]); i++) {
+        check_u32(
+            s_startup_cases[i].argument,
+            (uint32_t)sr_test_run_self(argv[0], s_startup_cases[i].argument),
+            0);
+    }
 
     char input_root[SR_TEST_PATH_MAX];
     char config_dir[SR_TEST_PATH_MAX];
@@ -515,13 +639,13 @@ int main(int argc, char **argv) {
             check_true("close migrated config", fclose(file) == 0);
             check_true(
                 "migrated config version",
-                strstr(migrated, "# KZL input config v4") != NULL);
+                strstr(migrated, "# KZL input config v5") != NULL);
             check_true(
                 "migrated mouse fire binding",
                 strstr(migrated, "mouse.square = left") != NULL);
             check_true(
                 "migrated twin stick default",
-                strstr(migrated, "twin_stick.enabled = false") != NULL);
+                strstr(migrated, "twin_stick.enabled = true") != NULL);
             check_true(
                 "migrated horizontal aim default",
                 strstr(migrated, "aim.invert_x = false") != NULL);

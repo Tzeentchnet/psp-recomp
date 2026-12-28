@@ -301,10 +301,11 @@ aim.invert_x = false
 aim.invert_y = false
 ```
 
-### Optional Killzone: Liberation twin-stick extension
+### Killzone: Liberation twin-stick extension
 
-When the Killzone-specific extension is compiled in,
-`twin_stick.enabled = true` enables its experimental gamepad-only scheme.
+When the Killzone-specific extension is compiled in, its experimental
+gamepad-only scheme is on by default. Set `twin_stick.enabled = false`, or
+clear the checkbox in the controller dialog, for the standard PSP controls.
 While a controller is connected, the movement stick is converted to PSP D-pad
 directions with hysteresis. The aim stick is carried through a native side
 channel and replaces the base on-foot facing vector before the game's original
@@ -327,10 +328,11 @@ the twin-stick/reversal options in the native controller dialog. Each action
 accepts the same comma-separated names as `input.ini`, including combinations
 such as `west, right_trigger` for Square/fire. `mygame.exe --configure` opens the
 graphics dialog followed by controller settings.
-Turning twin-stick on from an unchecked state loads the tested default preset:
-`left_shoulder` for PSP L/strafe, `left_trigger` for PSP R/aim,
-`west, right_trigger` for Square/fire, and vertical aim reversal. It does not
-change the built-in controls while twin-stick remains disabled.
+Twin-stick starts with the tested preset: `left_shoulder` for PSP L/strafe,
+`left_trigger` for PSP R/aim, `west, right_trigger` for Square/fire, and
+vertical aim reversal. Turning it off in the dialog returns those three
+bindings and the aim directions to the standard ones, and turning it on loads
+the preset again; other bindings stay as they are.
 
 The running game checks `input.ini` four times per second. Saving from a second
 `mygame.exe --configure-input` process hot-reloads bindings, twin-stick enablement,
@@ -359,11 +361,12 @@ the file. Any other invalid setting does not stop the game: the log names the
 line and warns that the default controls apply, and the file is left unchanged
 until it is corrected. Set
 `SR_INPUT_CONFIG=<path>` to use another file, which must be valid, or
-`SR_INPUT_CONFIG=0` to use
-built-in defaults without reading or writing a file. An untouched generated
-v1, v2, or v3 config is migrated automatically to the v4 PC defaults;
-customized older files retain their bindings and inherit the disabled
-twin-stick defaults.
+`SR_INPUT_CONFIG=0` to use the standard controls without reading or writing a
+file; that leaves twin-stick off, so scripted runs do not depend on whether a
+controller is connected. An untouched generated config from an older version
+is migrated automatically to the current defaults, which in Killzone builds
+now include twin-stick. Customized older files are not changed, and a file
+without a `twin_stick.enabled` line leaves twin-stick off.
 An invalid `graphics.ini` does not stop the game either: the log names the line
 and the default settings apply until the file is corrected and the game
 restarted. A setting left empty keeps its default.
