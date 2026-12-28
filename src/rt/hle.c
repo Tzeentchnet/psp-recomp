@@ -30,6 +30,7 @@
 #include "settings_path.h"
 #include "nid_names.h"   /* sr_nid_name(): names unknown NIDs in the trap below */
 #include "platform.h"
+#include "log_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -4119,6 +4120,7 @@ static void runtime_exit_cleanly(int code) {
     gui_shutdown();
     sr_trace_close();
     fflush(stderr);
+    sr_log_flush();
     _Exit(code);
 }
 
@@ -5452,7 +5454,7 @@ void sr_syscall_lib(CpuState *s, const char *library, uint32_t nid) {
         sr_hit_hle = 1;
         /* Under the fiber scheduler, longjmp across fibers is invalid; stop the process cleanly
          * after flushing the trace. The plain driver (no scheduler) keeps the longjmp boundary. */
-        if (sr_sched_on) { sr_trace_close(); fflush(stderr); _Exit(7); }
+        if (sr_sched_on) { sr_trace_close(); fflush(stderr); sr_log_flush(); _Exit(7); }
         longjmp(g_hle_jmp, 1);
     }
     if (getenv("SR_SYSLOG")) {
