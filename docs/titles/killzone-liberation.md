@@ -133,7 +133,8 @@ Killzone additionally has an opt-in experimental twin-stick extension:
 
 - The movement stick synthesizes the title's D-pad movement profile.
 - The aim stick uses a native side channel into the on-foot facing path.
-- A hidden movement profile is installed only while a controller is connected.
+- A hidden movement profile is installed only while a controller is connected,
+  and is taken out of the profile the game saves.
 - Title-specific labels and reversal options appear in the controller dialog.
 
 This extension is compiled out for other titles with
