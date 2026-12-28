@@ -46,6 +46,7 @@ make test-dispatch-table
 make test-fps-counter
 make test-input-config
 make test-module-loader
+make test-release-wait
 make test-memstick-state
 make test-interpreter
 make test-ge-tnl

@@ -171,7 +171,7 @@ GLSLANG_VALIDATOR ?= glslangValidator
         test-d3d12-vertex test-dispatch-table test-fps-counter \
         test-perf-stats test-ge-patch-math test-ge-tnl \
         test-input-config test-input-script test-settings-path \
-        test-module-loader test-memstick-state \
+        test-module-loader test-release-wait test-memstick-state \
         test-interpreter test-texture-scaler \
         test-vulkan-shader-state test-vulkan-tnl-validation \
         test-h264-psmf test-h264-vt test-fiber \
@@ -402,6 +402,15 @@ test-module-loader:
 		-o build/tests/module_loader_test.exe
 	./build/tests/module_loader_test.exe
 
+test-release-wait:
+	@mkdir -p build/tests
+	$(CC) -std=c11 -O2 -Isrc/rt -Wall -Wextra \
+		tools/tests/release_wait_test.c src/rt/sched.c \
+		src/rt/platform.c $(PLATFORM_FIBER_SRCS) \
+		$(if $(filter 1,$(HOST_WINDOWS)),-lwinmm) \
+		-o build/tests/release_wait_test.exe
+	./build/tests/release_wait_test.exe
+
 test-dispatch-table:
 	@mkdir -p build/tests
 	$(CC) -std=c11 -O0 -Isrc/rt -Wall -Wextra \
@@ -581,7 +590,7 @@ test-host-lifecycle:
 test-runtime: test-dispatch-table test-fps-counter test-perf-stats test-h264-psmf \
 	test-ge-patch-math test-ge-tnl test-input-config test-input-script test-settings-path \
 	test-graphics-config \
-	test-module-loader test-memstick-state test-interpreter \
+	test-module-loader test-release-wait test-memstick-state test-interpreter \
 	test-texture-scaler test-vulkan-shader-state test-host-lifecycle
 
 # Generated C code gets huge. Cache the compiled object to avoid rebuilding it on runtime changes.
